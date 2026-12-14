@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { planRequestSchema } from "@/lib/ai/schemas";
+import { generateGoalPlan } from "@/lib/ai/planner";
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const parsed = planRequestSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "入力内容が正しくありません", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const plan = await generateGoalPlan(parsed.data);
+    return NextResponse.json(plan);
+  } catch (err) {
+    console.error("POST /api/ai/plan error:", err);
+    return NextResponse.json(
+      { error: "計画の生成に失敗しました" },
+      { status: 500 }
+    );
+  }
+}

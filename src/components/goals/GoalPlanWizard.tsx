@@ -1,0 +1,643 @@
+"use client";
+
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import type {
+  AiFollowUpQuestion,
+  AiMilestoneDraft,
+  AiTaskDraft,
+  GoalCategory,
+  TaskDifficulty,
+  TaskFrequencyType,
+} from "@/domain/types";
+import { resolveDefaultExp } from "@/domain/progression/rules";
+import { useGoalStore } from "@/lib/storage/GoalContext";
+import { createId } from "@/lib/storage/localRepository";
+
+const CATEGORIES: { value: GoalCategory; label: string }[] = [
+  { value: "study", label: "勉強・スキル" },
+  { value: "certification", label: "資格取得" },
+  { value: "fitness", label: "運動・筋トレ" },
+  { value: "diet", label: "ダイエット・健康" },
+  { value: "finance", label: "貯金・お金" },
+  { value: "habit", label: "生活習慣" },
+  { value: "other", label: "その他" },
+];
+
+type WizardStep = 1 | 2 | 3;
+
+export function GoalPlanWizard() {
+  const router = useRouter();
+  const { approveAiGoalPlan } = useGoalStore();
+
+  const [step, setStep] = useState<WizardStep>(1);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Step 1: 最小限の入力
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<GoalCategory>("study");
+  const [deadline, setDeadline] = useState("");
+  const [description, setDescription] = useState("");
+
+  // Step 2: AIからの追加質問
+  const [questions, setQuestions] = useState<AiFollowUpQuestion[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [aiSource, setAiSource] = useState<string>("");
+
+  // Step 3: ユーザーが編集・承認する計画ドラフト
+  const [planSummary, setPlanSummary] = useState("");
+  const [coachingNote, setCoachingNote] = useState("");
+  const [milestones, setMilestones] = useState<AiMilestoneDraft[]>([]);
+  const [tasks, setTasks] = useState<AiTaskDraft[]>([]);
+
+  const handleFetchQuestions = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/ai/questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          category,
+          deadline: deadline || null,
+          description: description.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error("AI質問の取得に失敗しました");
+      const data = await res.json();
+      setQuestions(data.questions ?? []);
+      setAiSource(data.source ?? "local-fallback");
+
+      // selectタイプの初期値補助
+      const initialAnswers: Record<string, string> = {};
+      for (const q of data.questions as AiFollowUpQuestion[]) {
+        initialAnswers[q.id] = answers[q.id] ?? "";
+      }
+      setAnswers(initialAnswers);
+      setStep(2);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "エラーが発生しました");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGeneratePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/ai/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          category,
+          deadline: deadline || null,
+          description: description.trim(),
+          answers,
+        }),
+      });
+      if (!res.ok) throw new Error("計画の生成に失敗しました");
+      const data = await res.json();
+      setPlanSummary(data.summary ?? "");
+      setCoachingNote(data.coachingNote ?? "");
+      setMilestones(data.milestones ?? []);
+      setTasks(data.tasks ?? []);
+      setAiSource(data.source ?? "local-fallback");
+      setStep(3);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "エラーが発生しました");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAddDraftTask = () => {
+    setTasks((prev) => [
+      ...prev,
+      {
+        tempId: createId("draft_task"),
+        milestoneTempId: milestones[0]?.tempId ?? null,
+        title: "新しいタスク",
+        description: "",
+        frequencyType: "daily",
+        dueDate: null,
+        difficulty: "normal",
+        expReward: resolveDefaultExp("normal"),
+      },
+    ]);
+  };
+
+  const handleUpdateDraftTask = (
+    tempId: string,
+    patch: Partial<AiTaskDraft>
+  ) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.tempId === tempId ? { ...t, ...patch } : t))
+    );
+  };
+
+  const handleRemoveDraftTask = (tempId: string) => {
+    setTasks((prev) => prev.filter((t) => t.tempId !== tempId));
+  };
+
+  const handleAddDraftMilestone = () => {
+    setMilestones((prev) => [
+      ...prev,
+      {
+        tempId: createId("draft_ms"),
+        title: "新しい中間目標",
+        targetDate: null,
+      },
+    ]);
+  };
+
+  const handleApproveAndSave = () => {
+    const validTasks = tasks.filter((t) => t.title.trim().length > 0);
+    if (validTasks.length === 0) {
+      setErrorMsg("少なくとも1つのタスクを残してください。");
+      return;
+    }
+
+    const createdGoal = approveAiGoalPlan({
+      title: title.trim(),
+      category,
+      description: description.trim(),
+      deadline: deadline || null,
+      answers,
+      milestones: milestones.filter((m) => m.title.trim().length > 0),
+      tasks: validTasks,
+    });
+
+    router.push(`/goals/${createdGoal.id}`);
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      {/* ステップインジケータ */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between text-xs font-semibold sm:text-sm">
+          <StepBadge num={1} active={step === 1} done={step > 1} label="目標を入力" />
+          <div className="mx-2 h-0.5 flex-1 bg-slate-200" />
+          <StepBadge num={2} active={step === 2} done={step > 2} label="AIの質問に回答" />
+          <div className="mx-2 h-0.5 flex-1 bg-slate-200" />
+          <StepBadge num={3} active={step === 3} done={false} label="編集して承認" />
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* STEP 1: 目標の最小入力 */}
+      {step === 1 && (
+        <form
+          onSubmit={handleFetchQuestions}
+          className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">
+              どんな目標を達成したいですか？
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              最初はざっくりで大丈夫です。AIがあなたに合った質問をして、一緒に計画を組み立てます。
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              達成したい目標 <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="例：TOEIC 700点を取る / 3ヶ月で-3kg / 毎日15分読書する"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                ジャンル
+              </label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as GoalCategory)}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                目標期限（任意）
+              </label>
+              <input
+                type="date"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              補足メモ（任意）
+            </label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="モチベーションや気になっていることなど（書かなくても進めます）"
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isLoading || !title.trim()}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  AIが分析中...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  AIに計画づくりを手伝ってもらう
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* STEP 2: AIからの追加質問 */}
+      {step === 2 && (
+        <form
+          onSubmit={handleGeneratePlan}
+          className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                あなたに合わせた計画を作るための質問
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                今の生活リズムに無理のないタスクを提案するため、簡単に教えてください。
+              </p>
+            </div>
+            <SourceBadge source={aiSource} />
+          </div>
+
+          <div className="space-y-4">
+            {questions.map((q, idx) => (
+              <div
+                key={q.id}
+                className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+              >
+                <label className="mb-2 block text-sm font-semibold text-slate-800">
+                  Q{idx + 1}. {q.question}
+                </label>
+                {q.inputType === "select" && q.options && q.options.length > 0 ? (
+                  <select
+                    value={answers[q.id] ?? ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="">{q.placeholder || "選択してください"}</option>
+                    {q.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={answers[q.id] ?? ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                    }
+                    placeholder={q.placeholder}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              戻る
+            </button>
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  タスク案を生成中...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  計画案を作成する
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* STEP 3: AI提案の編集・承認 */}
+      {step === 3 && (
+        <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                AIからの提案を確認・調整しよう
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                内容はすべて自由に編集・追加・削除できます。「承認して登録」を押すとスタートします。
+              </p>
+            </div>
+            <SourceBadge source={aiSource} />
+          </div>
+
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-4 text-sm text-slate-700">
+            <p className="font-semibold text-indigo-900">{planSummary}</p>
+            {coachingNote && (
+              <p className="mt-1.5 text-xs text-indigo-700">💡 {coachingNote}</p>
+            )}
+          </div>
+
+          {/* 中間目標の編集 */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">中間目標（マイルストーン）</h3>
+              <button
+                type="button"
+                onClick={handleAddDraftMilestone}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                中間目標を追加
+              </button>
+            </div>
+            <div className="space-y-2">
+              {milestones.map((ms, idx) => (
+                <div key={ms.tempId} className="flex items-center gap-2">
+                  <span className="w-6 text-center text-xs font-bold text-slate-400">
+                    {idx + 1}.
+                  </span>
+                  <input
+                    type="text"
+                    value={ms.title}
+                    onChange={(e) =>
+                      setMilestones((prev) =>
+                        prev.map((m) =>
+                          m.tempId === ms.tempId ? { ...m, title: e.target.value } : m
+                        )
+                      )
+                    }
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMilestones((prev) => prev.filter((m) => m.tempId !== ms.tempId))
+                    }
+                    className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    aria-label="中間目標を削除"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* タスク案の編集 */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">
+                日々のタスク案（編集・追加・削除可能）
+              </h3>
+              <button
+                type="button"
+                onClick={handleAddDraftTask}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                タスクを追加
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {tasks.map((task) => (
+                <div
+                  key={task.tempId}
+                  className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                >
+                  <div className="flex items-start gap-2">
+                    <input
+                      type="text"
+                      value={task.title}
+                      onChange={(e) =>
+                        handleUpdateDraftTask(task.tempId, { title: e.target.value })
+                      }
+                      className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDraftTask(task.tempId)}
+                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      aria-label="タスクを削除"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={task.description}
+                    onChange={(e) =>
+                      handleUpdateDraftTask(task.tempId, {
+                        description: e.target.value,
+                      })
+                    }
+                    placeholder="補足メモ（任意）"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 focus:border-indigo-500 focus:outline-none"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span>頻度:</span>
+                      <select
+                        value={task.frequencyType}
+                        onChange={(e) =>
+                          handleUpdateDraftTask(task.tempId, {
+                            frequencyType: e.target.value as TaskFrequencyType,
+                          })
+                        }
+                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="daily">毎日</option>
+                        <option value="weekly">毎週</option>
+                        <option value="once">単発</option>
+                        <option value="deadline">期限付き</option>
+                      </select>
+                    </label>
+
+                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span>難易度:</span>
+                      <select
+                        value={task.difficulty}
+                        onChange={(e) => {
+                          const nextDiff = e.target.value as TaskDifficulty;
+                          handleUpdateDraftTask(task.tempId, {
+                            difficulty: nextDiff,
+                            expReward: resolveDefaultExp(nextDiff),
+                          });
+                        }}
+                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="easy">かんたん</option>
+                        <option value="normal">ふつう</option>
+                        <option value="hard">チャレンジ</option>
+                      </select>
+                    </label>
+
+                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span>EXP:</span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={500}
+                        value={task.expReward}
+                        onChange={(e) =>
+                          handleUpdateDraftTask(task.tempId, {
+                            expReward: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="w-16 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              質問に戻る
+            </button>
+
+            <button
+              type="button"
+              onClick={handleApproveAndSave}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              この計画を承認してスタート！
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StepBadge({
+  num,
+  active,
+  done,
+  label,
+}: {
+  num: number;
+  active: boolean;
+  done: boolean;
+  label: string;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+          done
+            ? "bg-emerald-500 text-white"
+            : active
+            ? "bg-indigo-600 text-white"
+            : "bg-slate-100 text-slate-400"
+        }`}
+      >
+        {done ? "✓" : num}
+      </span>
+      <span className={active ? "text-slate-900" : "text-slate-500"}>
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function SourceBadge({ source }: { source: string }) {
+  const isFallback = source === "local-fallback";
+  return (
+    <span
+      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+        isFallback
+          ? "bg-amber-50 text-amber-700"
+          : "bg-indigo-50 text-indigo-700"
+      }`}
+    >
+      {isFallback ? "デモAIモード（APIキー未設定）" : `AI: ${source}`}
+    </span>
+  );
+}
