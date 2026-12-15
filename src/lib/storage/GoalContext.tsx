@@ -41,6 +41,9 @@ export interface CelebrationEvent {
   expGained: number;
   newLevel?: number;
   stageName?: string;
+  /** type === "evolution" のとき：進化前・進化後の段階 ID（進化演出で使用） */
+  fromStageId?: string;
+  toStageId?: string;
 }
 
 interface GoalContextValue {
@@ -282,6 +285,8 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
             expGained: expDelta,
             newLevel: nextProgress.level,
             stageName: nextProgress.currentStage.name,
+            fromStageId: prevProgress.currentStage.id,
+            toStageId: nextProgress.currentStage.id,
           });
         } else if (nextProgress.level > prevProgress.level) {
           setCelebration({
