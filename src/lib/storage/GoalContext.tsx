@@ -1,0 +1,339 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import type {
+  AiMilestoneDraft,
+  AiTaskDraft,
+  AppDataSnapshot,
+  AvatarConfig,
+  Goal,
+  GoalCategory,
+  Task,
+  TaskDifficulty,
+  TaskFrequencyType,
+} from "@/domain/types";
+import {
+  calculateLevelProgress,
+  type LevelProgress,
+  resolveDefaultExp,
+} from "@/domain/progression/rules";
+import {
+  applyApprovedGoalPlan,
+  createId,
+  createInitialSnapshot,
+  loadSnapshot,
+  resetSnapshot,
+  saveSnapshot,
+  toggleTaskCompletionInSnapshot,
+} from "@/lib/storage/localRepository";
+
+export interface CelebrationEvent {
+  id: number;
+  type: "task_complete" | "level_up" | "evolution";
+  message: string;
+  expGained: number;
+  newLevel?: number;
+  stageName?: string;
+}
+
+interface GoalContextValue {
+  snapshot: AppDataSnapshot;
+  isHydrated: boolean;
+  progress: LevelProgress;
+  celebration: CelebrationEvent | null;
+  dismissCelebration: () => void;
+  updateAvatarAndProfile: (params: {
+    displayName?: string;
+    avatarConfig?: AvatarConfig;
+  }) => void;
+  approveAiGoalPlan: (params: {
+    title: string;
+    category: GoalCategory;
+    description: string;
+    deadline: string | null;
+    answers: Record<string, string>;
+    milestones: AiMilestoneDraft[];
+    tasks: AiTaskDraft[];
+  }) => Goal;
+  updateGoal: (
+    goalId: string,
+    patch: Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status">>
+  ) => void;
+  deleteGoal: (goalId: string) => void;
+  addTask: (params: {
+    goalId: string;
+    milestoneId?: string | null;
+    title: string;
+    description?: string;
+    frequencyType: TaskFrequencyType;
+    dueDate?: string | null;
+    difficulty: TaskDifficulty;
+    expReward?: number;
+  }) => void;
+  updateTask: (
+    taskId: string,
+    patch: Partial<
+      Pick<
+        Task,
+        | "title"
+        | "description"
+        | "frequencyType"
+        | "dueDate"
+        | "difficulty"
+        | "expReward"
+        | "isActive"
+      >
+    >
+  ) => void;
+  deleteTask: (taskId: string) => void;
+  toggleTaskComplete: (taskId: string) => void;
+  resetAllData: () => void;
+}
+
+const GoalContext = createContext<GoalContextValue | null>(null);
+
+export function GoalProvider({ children }: { children: React.ReactNode }) {
+  const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
+    createInitialSnapshot()
+  );
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
+
+  useEffect(() => {
+    setSnapshot(loadSnapshot());
+    setIsHydrated(true);
+  }, []);
+
+  const persist = useCallback((next: AppDataSnapshot) => {
+    setSnapshot(next);
+    saveSnapshot(next);
+  }, []);
+
+  const progress = useMemo(
+    () => calculateLevelProgress(snapshot.profile.totalExp),
+    [snapshot.profile.totalExp]
+  );
+
+  const dismissCelebration = useCallback(() => {
+    setCelebration(null);
+  }, []);
+
+  const updateAvatarAndProfile = useCallback(
+    (params: { displayName?: string; avatarConfig?: AvatarConfig }) => {
+      const now = new Date().toISOString();
+      const next: AppDataSnapshot = {
+        ...snapshot,
+        profile: {
+          ...snapshot.profile,
+          displayName: params.displayName ?? snapshot.profile.displayName,
+          avatarConfig: params.avatarConfig ?? snapshot.profile.avatarConfig,
+          updatedAt: now,
+        },
+      };
+      persist(next);
+    },
+    [persist, snapshot]
+  );
+
+  const approveAiGoalPlan = useCallback(
+    (params: {
+      title: string;
+      category: GoalCategory;
+      description: string;
+      deadline: string | null;
+      answers: Record<string, string>;
+      milestones: AiMilestoneDraft[];
+      tasks: AiTaskDraft[];
+    }) => {
+      const { nextSnapshot, createdGoal } = applyApprovedGoalPlan(snapshot, params);
+      persist(nextSnapshot);
+      return createdGoal;
+    },
+    [persist, snapshot]
+  );
+
+  const updateGoal = useCallback(
+    (
+      goalId: string,
+      patch: Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status">>
+    ) => {
+      const now = new Date().toISOString();
+      const next: AppDataSnapshot = {
+        ...snapshot,
+        goals: snapshot.goals.map((g) =>
+          g.id === goalId ? { ...g, ...patch, updatedAt: now } : g
+        ),
+      };
+      persist(next);
+    },
+    [persist, snapshot]
+  );
+
+  const deleteGoal = useCallback(
+    (goalId: string) => {
+      const next: AppDataSnapshot = {
+        ...snapshot,
+        goals: snapshot.goals.filter((g) => g.id !== goalId),
+        milestones: snapshot.milestones.filter((m) => m.goalId !== goalId),
+        tasks: snapshot.tasks.filter((t) => t.goalId !== goalId),
+      };
+      persist(next);
+    },
+    [persist, snapshot]
+  );
+
+  const addTask = useCallback(
+    (params: {
+      goalId: string;
+      milestoneId?: string | null;
+      title: string;
+      description?: string;
+      frequencyType: TaskFrequencyType;
+      dueDate?: string | null;
+      difficulty: TaskDifficulty;
+      expReward?: number;
+    }) => {
+      const now = new Date().toISOString();
+      const newTask: Task = {
+        id: createId("task"),
+        goalId: params.goalId,
+        milestoneId: params.milestoneId ?? null,
+        userId: snapshot.profile.id,
+        title: params.title.trim(),
+        description: params.description?.trim() ?? "",
+        frequencyType: params.frequencyType,
+        dueDate: params.dueDate ?? null,
+        difficulty: params.difficulty,
+        expReward: params.expReward ?? resolveDefaultExp(params.difficulty),
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const next: AppDataSnapshot = {
+        ...snapshot,
+        tasks: [newTask, ...snapshot.tasks],
+      };
+      persist(next);
+    },
+    [persist, snapshot]
+  );
+
+  const updateTask = useCallback(
+    (
+      taskId: string,
+      patch: Partial<
+        Pick<
+          Task,
+          | "title"
+          | "description"
+          | "frequencyType"
+          | "dueDate"
+          | "difficulty"
+          | "expReward"
+          | "isActive"
+        >
+      >
+    ) => {
+      const now = new Date().toISOString();
+      const next: AppDataSnapshot = {
+        ...snapshot,
+        tasks: snapshot.tasks.map((t) =>
+          t.id === taskId ? { ...t, ...patch, updatedAt: now } : t
+        ),
+      };
+      persist(next);
+    },
+    [persist, snapshot]
+  );
+
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      const next: AppDataSnapshot = {
+        ...snapshot,
+        tasks: snapshot.tasks.filter((t) => t.id !== taskId),
+        taskLogs: snapshot.taskLogs.filter((l) => l.taskId !== taskId),
+      };
+      persist(next);
+    },
+    [persist, snapshot]
+  );
+
+  const toggleTaskComplete = useCallback(
+    (taskId: string) => {
+      const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
+      const { nextSnapshot, completedNow, expDelta } =
+        toggleTaskCompletionInSnapshot(snapshot, taskId);
+      persist(nextSnapshot);
+
+      if (completedNow) {
+        const nextProgress = calculateLevelProgress(nextSnapshot.profile.totalExp);
+        if (nextProgress.currentStage.id !== prevProgress.currentStage.id) {
+          setCelebration({
+            id: Date.now(),
+            type: "evolution",
+            message: `進化しました！「${nextProgress.currentStage.name}」になりました！`,
+            expGained: expDelta,
+            newLevel: nextProgress.level,
+            stageName: nextProgress.currentStage.name,
+          });
+        } else if (nextProgress.level > prevProgress.level) {
+          setCelebration({
+            id: Date.now(),
+            type: "level_up",
+            message: `レベルアップ！ Lv.${nextProgress.level} に到達しました！`,
+            expGained: expDelta,
+            newLevel: nextProgress.level,
+          });
+        } else {
+          setCelebration({
+            id: Date.now(),
+            type: "task_complete",
+            message: `タスク達成！ +${expDelta} EXP 獲得！`,
+            expGained: expDelta,
+          });
+        }
+      }
+    },
+    [persist, snapshot]
+  );
+
+  const resetAllData = useCallback(() => {
+    const fresh = resetSnapshot();
+    setSnapshot(fresh);
+    setCelebration(null);
+  }, []);
+
+  const value: GoalContextValue = {
+    snapshot,
+    isHydrated,
+    progress,
+    celebration,
+    dismissCelebration,
+    updateAvatarAndProfile,
+    approveAiGoalPlan,
+    updateGoal,
+    deleteGoal,
+    addTask,
+    updateTask,
+    deleteTask,
+    toggleTaskComplete,
+    resetAllData,
+  };
+
+  return <GoalContext.Provider value={value}>{children}</GoalContext.Provider>;
+}
+
+export function useGoalStore(): GoalContextValue {
+  const ctx = useContext(GoalContext);
+  if (!ctx) {
+    throw new Error("useGoalStore must be used within a GoalProvider");
+  }
+  return ctx;
+}
