@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { GoalProvider } from "@/lib/storage/GoalContext";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { EvolutionCelebrationHost } from "@/components/avatar/EvolutionCelebrationHost";
 
 export const metadata: Metadata = {
   title: "Goal Evolution | AI目標達成＆アバター成長アプリ",
@@ -22,6 +23,7 @@ export default function RootLayout({
           <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
             {children}
           </main>
+          <EvolutionCelebrationHost />
         </GoalProvider>
       </body>
     </html>

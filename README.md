@@ -54,6 +54,27 @@
 - `src/app/goals/new/page.tsx`: **目標作成・AI 計画作成＆承認ページ**（`GoalPlanWizard` を配置）
 - `src/app/goals/[id]/page.tsx`: **目標詳細・タスク管理ページ**（目標の編集/削除、中間目標表示、タスクの追加・編集・削除・完了切替）
 
+### アバター生成・進化機能（担当B）
+進化段階は `PROGRESSION_CONFIG.evolutionStages`（レベル基準）をそのまま使い、各段階を「今の自分 → 理想の姿」の画像として AI で生成する。
+- `src/domain/avatar/types.ts`: 理想の姿の設定・段階ごとの生成画像・画像生成 API の型
+- `src/domain/avatar/rules.ts`: 絵柄の選択肢、理想の姿の入力例、段階の並び・理想度の計算、`AvatarConfig` → 画像生成用の文章変換
+- `src/domain/avatar/placeholder.ts`: 画像未生成時／モック時の 2D プレースホルダー SVG（`AvatarConfig` の色と段階のオーラを反映）
+- `src/lib/ai/avatarImage/schema.ts`: 画像生成 API の Zod スキーマ
+- `src/lib/ai/avatarImage/prompt.ts`: 段階ごとのプロンプト生成（理想度・`visualTraits` を反映）
+- `src/lib/ai/avatarImage/providers.ts`: Gemini / OpenAI 画像生成とローカルモック（`AVATAR_IMAGE_PROVIDER` で切替。既定はモック）
+- `src/app/api/avatar/generate/route.ts`: `POST /api/avatar/generate` — 進化段階 1 つ分の画像を生成
+- `src/lib/storage/avatarStore.ts`: 理想の姿・本人写真・生成画像の `localStorage` 保存と `useAvatarStudio()` フック
+- `src/lib/image/compressImage.ts`: 保存前に画像を縮小・WebP 圧縮
+- `src/lib/avatar/useAvatarGeneration.ts`: 全段階を順番に生成するフック（2段階目以降は最初の画像を参照して同一人物を保つ）
+- `src/components/avatar/AvatarStagePortrait.tsx`: 段階の AI 画像表示（未生成ならプレースホルダー）
+- `src/components/avatar/AvatarEvolutionRoadmap.tsx`: 全段階の一覧（未到達は鍵、理想の姿は常に表示）
+- `src/components/avatar/EvolutionOverlay.tsx` / `evolutionOverlay.module.css`: 進化時の全画面演出
+- `src/components/avatar/EvolutionCelebrationHost.tsx`: GoalContext の進化イベントを受けて演出を表示（`layout.tsx` に配置）
+- `src/components/avatar/IdealAvatarForm.tsx`: 理想の姿の設定フォーム（写真・見た目・理想・絵柄 → 画像生成）
+- `src/app/avatar/page.tsx`: **アバター画面**（3D アバター、AI 画像、進化の道のり、開発用の演出プレビュー）
+- `src/app/avatar/ideal/page.tsx`: **理想の姿の設定画面**
+- `supabase/avatar.sql`: Supabase 移行用のアバター関連テーブル・Storage バケット定義
+
 ---
 
 ## ローカル動作確認手順
