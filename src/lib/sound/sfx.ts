@@ -2,6 +2,7 @@
 
 /**
  * 効果音（Web Audio API でその場で合成する。音声ファイル不要・ライセンスの心配なし）。
+ *  - playTaskComplete : タスク完了（「ピコン」と鳴る短い音）
  *  - playLevelUp   : レベルアップ（「ピロリロリン」と上がる短いアルペジオ）
  *  - playEvolution : 進化（EvolutionOverlay の演出に合わせた 約3秒の音）
  *
@@ -125,6 +126,17 @@ function master(ac: AudioContext, volume: number): GainNode {
 // ---------------------------------------------------------------------------
 // 効果音
 // ---------------------------------------------------------------------------
+
+/** タスク完了：ソ→ドの「ピコン」（約0.3秒。何度押してもうるさくないよう控えめに） */
+export function playTaskComplete(): void {
+  const ac = getContext();
+  if (!ac) return;
+  const out = master(ac, 0.7);
+  const t = ac.currentTime + 0.02;
+  tone(ac, out, { freq: note(79), start: t, duration: 0.09, type: "triangle", volume: 0.16 });
+  tone(ac, out, { freq: note(84), start: t + 0.08, duration: 0.22, type: "triangle", volume: 0.18 });
+  sparkle(ac, out, t + 0.1, 2, 0.15);
+}
 
 /** レベルアップ：ド・ミ・ソ・ド↑と駆け上がって、和音で締める（約0.9秒） */
 export function playLevelUp(): void {

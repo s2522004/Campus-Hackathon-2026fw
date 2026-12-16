@@ -21,7 +21,7 @@ interface AvatarStage25DProps {
   /** 表示する画像（data URL） */
   imageUrl: string;
   stage: EvolutionStageDefinition;
-  /** 値が増えるたびに達成リアクション（ジャンプ＆回転）を再生 */
+  /** 値が増えるたびに達成リアクション（ジャンプ＆回転・光の粒がはじける・オーラが光る）を再生 */
   celebrationTrigger?: number;
   heightClassName?: string;
 }
@@ -38,9 +38,14 @@ export function AvatarStage25D({
 }: AvatarStage25DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const celebrateRef = useRef(0);
+  /** true になったら次のフレームで光の粒をはじけさせる */
+  const burstPendingRef = useRef(false);
 
   useEffect(() => {
-    if (celebrationTrigger > 0) celebrateRef.current = 1;
+    if (celebrationTrigger > 0) {
+      celebrateRef.current = 1;
+      burstPendingRef.current = true;
+    }
   }, [celebrationTrigger]);
 
   useEffect(() => {
@@ -88,6 +93,8 @@ export function AvatarStage25D({
     );
     aura.position.set(0, CARD_Y, -0.6);
     stageGroup.add(aura);
+    const auraMaterial = aura.material as THREE.MeshBasicMaterial;
+    const auraBaseOpacity = auraMaterial.opacity;
 
     // ---- 後光（最終段階） ---------------------------------------------------
     let rays: THREE.Mesh | null = null;
@@ -208,6 +215,40 @@ export function AvatarStage25D({
     );
     scene.add(particles);
 
+    // ---- 達成時にはじける光の粒（ふだんは見えない） --------------------------
+    const burstCount = 40;
+    const burstPositions = new Float32Array(burstCount * 3);
+    const burstVelocities = new Float32Array(burstCount * 3);
+    const burstGeometry = new THREE.BufferGeometry();
+    burstGeometry.setAttribute("position", new THREE.BufferAttribute(burstPositions, 3));
+    const burstMaterial = new THREE.PointsMaterial({
+      map: createRadialTexture([
+        [0, "rgba(255,255,255,1)"],
+        [0.35, "rgba(255,240,180,0.9)"],
+        [1, "rgba(255,255,255,0)"],
+      ]),
+      color: auraColor.clone().lerp(new THREE.Color("#fde68a"), 0.6),
+      size: 0.2,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    stageGroup.add(new THREE.Points(burstGeometry, burstMaterial));
+    let burstLife = 0;
+    const startBurst = () => {
+      for (let i = 0; i < burstCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.6 + Math.random() * 1.6;
+        burstPositions[i * 3] = 0;
+        burstPositions[i * 3 + 1] = CARD_Y + 0.2;
+        burstPositions[i * 3 + 2] = 0.3;
+        burstVelocities[i * 3] = Math.cos(angle) * speed;
+        burstVelocities[i * 3 + 1] = Math.sin(angle) * speed + 0.8;
+        burstVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.8;
+      }
+      burstLife = 1;
+    };
+
     // ---- 光の玉（画像の前後を回る） -----------------------------------------
     const orbs: THREE.Group[] = [];
     if (traits.hasFloatingOrbs) {
@@ -271,12 +312,19 @@ export function AvatarStage25D({
       const t = reduceMotion ? 0 : clock.elapsedTime;
       const motion = reduceMotion ? 0 : 1;
 
+      if (burstPendingRef.current) {
+        burstPendingRef.current = false;
+        startBurst();
+      }
+
       // 達成リアクション：跳ねて1回転
       let jump = 0;
+      let flash = 0;
       if (celebrateRef.current > 0.001) {
         celebrateRef.current = Math.max(0, celebrateRef.current - delta * 0.9);
         const p = 1 - celebrateRef.current;
         jump = Math.sin(p * Math.PI) * 0.5;
+        flash = Math.sin(p * Math.PI);
         spin = easeInOut(p) * Math.PI * 2;
       } else {
         spin = 0;
@@ -292,8 +340,23 @@ export function AvatarStage25D({
       card.rotation.y = spin;
       shadow.scale.set(1 - float - jump * 0.4, 0.55 * (1 - float - jump * 0.4), 1);
 
-      const pulse = 1 + Math.sin(t * 2.2) * 0.05 * (0.5 + intensity);
+      const pulse = 1 + Math.sin(t * 2.2) * 0.05 * (0.5 + intensity) + flash * 0.25;
       aura.scale.set(pulse, pulse, 1);
+      auraMaterial.opacity = Math.min(1, auraBaseOpacity + flash * 0.5);
+
+      // はじけた光の粒：外へ飛んで、少し落ちながら消える
+      if (burstLife > 0) {
+        burstLife = Math.max(0, burstLife - delta * 0.8);
+        for (let i = 0; i < burstCount; i++) {
+          burstVelocities[i * 3 + 1] -= 2.2 * delta;
+          for (let k = 0; k < 3; k++) {
+            burstVelocities[i * 3 + k] *= 0.97;
+            burstPositions[i * 3 + k] += burstVelocities[i * 3 + k] * delta;
+          }
+        }
+        burstGeometry.attributes.position.needsUpdate = true;
+        burstMaterial.opacity = Math.min(1, burstLife * 1.5);
+      }
       aura.position.y = CARD_Y + float;
       if (rays) {
         rays.rotation.z = t * 0.15;

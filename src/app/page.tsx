@@ -20,6 +20,7 @@ import {
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
+import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { MainAvatarView, useHasAvatarImages } from "@/components/avatar/MainAvatarView";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
@@ -125,6 +126,7 @@ export default function HomePage() {
                 stage={progress.currentStage}
                 celebrationTrigger={celebration?.id ?? 0}
               />
+              <AvatarCompanion />
               <AvatarRefreshNotice className="mb-4" />
             </div>
 

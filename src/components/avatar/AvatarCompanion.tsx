@@ -1,0 +1,107 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useGoalStore } from "@/lib/storage/GoalContext";
+import { isTaskCompletedInCurrentPeriod, isTaskForToday } from "@/domain/tasks/schedule";
+import { countStreakDays, getIdleCheers, getReactionCheer, type CheerContext } from "@/domain/avatar/cheer";
+
+/** 達成直後のひとことを出しておく時間 */
+const REACTION_MS = 6000;
+
+/**
+ * アバターに重ねて表示する「応援ひとこと」の吹き出しと、達成時の「+15 EXP」。
+ * 親要素に relative を付け、その中（アバター表示の上）に置く。
+ *  - ふだん：今の状況に合ったひとこと（吹き出しをタップすると次のひとことへ）
+ *  - タスク完了・レベルアップ・進化の直後：それに反応したひとことを数秒出す
+ */
+export function AvatarCompanion() {
+  const { snapshot, evolution, celebration } = useGoalStore();
+  const [idleIndex, setIdleIndex] = useState(0);
+  // この画面を開く前のお祝いには反応しない
+  const [initialCelebrationId] = useState(() => celebration?.id ?? null);
+  const [expiredId, setExpiredId] = useState<number | null>(null);
+
+  const ctx: CheerContext = useMemo(() => {
+    const todays = snapshot.tasks.filter((t) => isTaskForToday(t, snapshot.taskLogs));
+    return {
+      now: new Date(),
+      goalCount: evolution.goals.length,
+      todayTotal: todays.length,
+      todayDone: todays.filter((t) => isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)).length,
+      streakDays: countStreakDays(snapshot.taskLogs),
+      achievementRate: evolution.achievementRate,
+      nextStage: evolution.nextStage,
+    };
+  }, [snapshot.tasks, snapshot.taskLogs, evolution]);
+
+  const activeCelebration =
+    celebration && celebration.id !== initialCelebrationId && celebration.id !== expiredId ? celebration : null;
+
+  useEffect(() => {
+    if (!activeCelebration) return;
+    const id = activeCelebration.id;
+    const timer = window.setTimeout(() => setExpiredId(id), REACTION_MS);
+    return () => window.clearTimeout(timer);
+  }, [activeCelebration]);
+
+  const idleCheers = getIdleCheers(ctx);
+  const text = activeCelebration
+    ? getReactionCheer(activeCelebration, ctx)
+    : idleCheers[idleIndex % idleCheers.length];
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          if (activeCelebration) setExpiredId(activeCelebration.id);
+          else setIdleIndex((i) => i + 1);
+        }}
+        aria-live="polite"
+        title="タップすると次のひとこと"
+        className={`absolute left-3 top-24 z-10 max-w-[55%] rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
+          activeCelebration
+            ? "border-amber-200 bg-amber-50 text-amber-900"
+            : "border-slate-200 bg-white/90 text-slate-700 hover:bg-white"
+        }`}
+      >
+        {text}
+      </button>
+      {activeCelebration && activeCelebration.expGained > 0 && (
+        <FloatingExp key={activeCelebration.id} amount={activeCelebration.expGained} />
+      )}
+    </>
+  );
+}
+
+/** 「+15 EXP」がアバターの上にふわっと浮かんで消える */
+function FloatingExp({ amount }: { amount: number }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animation = el.animate(
+      reduceMotion
+        ? [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
+        : [
+            { opacity: 0, transform: "translate(-50%, 10px) scale(0.8)" },
+            { opacity: 1, transform: "translate(-50%, -10px) scale(1.1)", offset: 0.2 },
+            { opacity: 1, transform: "translate(-50%, -40px) scale(1)", offset: 0.7 },
+            { opacity: 0, transform: "translate(-50%, -70px) scale(1)" },
+          ],
+      { duration: 1800, easing: "ease-out", fill: "forwards" },
+    );
+    return () => animation.cancel();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className="pointer-events-none absolute left-1/2 top-1/3 z-10 -translate-x-1/2 text-xl font-extrabold text-amber-500 opacity-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
+    >
+      +{amount} EXP
+    </div>
+  );
+}

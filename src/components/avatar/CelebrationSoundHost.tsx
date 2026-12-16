@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
-import { playEvolution, playLevelUp } from "@/lib/sound/sfx";
+import { playEvolution, playLevelUp, playTaskComplete } from "@/lib/sound/sfx";
 
 /**
  * GoalContext の達成イベントに合わせて効果音を鳴らす（画面には何も表示しない）。
@@ -17,6 +17,7 @@ export function CelebrationSoundHost() {
     playedId.current = celebration.id;
     if (celebration.type === "evolution") playEvolution();
     else if (celebration.type === "level_up") playLevelUp();
+    else playTaskComplete();
   }, [celebration]);
 
   return null;

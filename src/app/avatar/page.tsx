@@ -2,17 +2,15 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Box, Image as ImageIcon, Palette, Sparkles, Wand2 } from "lucide-react";
+import { Palette, Sparkles, Wand2 } from "lucide-react";
 import { getPreviousStage, getSortedStages } from "@/domain/avatar/rules";
 import { createAvatarPlaceholderDataUrl } from "@/domain/avatar/placeholder";
 import type { EvolutionStageDefinition } from "@/domain/progression/rules";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
-import { AvatarCanvas } from "@/components/avatar/AvatarCanvas";
 import { AvatarStage25D } from "@/components/avatar/AvatarStage25D";
-import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
+import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarEvolutionRoadmap } from "@/components/avatar/AvatarEvolutionRoadmap";
-import { AvatarStagePortrait } from "@/components/avatar/AvatarStagePortrait";
 import { EvolutionOverlay } from "@/components/avatar/EvolutionOverlay";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarVariantCompare } from "@/components/avatar/AvatarVariantCompare";
@@ -20,21 +18,11 @@ import { playEvolution, playLevelUp } from "@/lib/sound/sfx";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 
-/** 試作：AI画像を3D空間に置く「2.5D」と、従来の「3D人形」を切り替えて比べる */
-type ViewMode = "2.5d" | "3d";
-
-const VIEW_MODES = [
-  { value: "2.5d", label: "2.5D", icon: ImageIcon },
-  { value: "3d", label: "3D人形", icon: Box },
-] as const;
-
 /** アバター画面：アバターの表示・進化状況・理想の姿 */
 export default function AvatarPage() {
-  const { snapshot, isHydrated, progress, evolution, updateAvatarAndProfile } = useGoalStore();
+  const { snapshot, isHydrated, progress, evolution } = useGoalStore();
   const studio = useAvatarStudio();
-  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
   const [previewStage, setPreviewStage] = useState<EvolutionStageDefinition | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("2.5d");
   /** 開発用：表示する段階を一時的に切り替える（未到達の段階も確認できる） */
   const [devStageId, setDevStageId] = useState<string | null>(null);
 
@@ -51,9 +39,9 @@ export default function AvatarPage() {
     <div className="space-y-6">
       <AvatarRefreshNotice />
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* 3D アバター */}
+        {/* アバター（2.5D） */}
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
-          <div className="bg-gradient-to-b from-indigo-50 via-slate-50 to-white px-5 pt-5">
+          <div className="relative bg-gradient-to-b from-indigo-50 via-slate-50 to-white px-5 pt-5">
             <div className="flex items-center justify-between">
               <div>
                 <span className="inline-flex rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
@@ -61,49 +49,17 @@ export default function AvatarPage() {
                 </span>
                 <h1 className="mt-1.5 text-lg font-bold text-slate-900">{snapshot.profile.displayName}</h1>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-semibold shadow-sm">
-                  {VIEW_MODES.map(({ value, label, icon: Icon }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setViewMode(value)}
-                      aria-pressed={viewMode === value}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
-                        viewMode === value ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {viewMode === "2.5d" ? (
-                  // AI画像の見た目（肌・髪の色・メガネ）は理想の姿の設定画面で変えて作り直す
-                  <Link
-                    href="/avatar/ideal#appearance"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
-                  >
-                    <Palette className="h-3.5 w-3.5 text-indigo-600" />
-                    見た目を変える
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomizerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
-                  >
-                    <Palette className="h-3.5 w-3.5 text-indigo-600" />
-                    見た目を変える
-                  </button>
-                )}
-              </div>
+              {/* AI画像の見た目（肌・髪の色・メガネ）は理想の姿の設定画面で変えて作り直す */}
+              <Link
+                href="/avatar/ideal#appearance"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+              >
+                <Palette className="h-3.5 w-3.5 text-indigo-600" />
+                見た目を変える
+              </Link>
             </div>
-            {viewMode === "2.5d" ? (
-              <AvatarStage25D imageUrl={stageImageUrl} stage={stage} heightClassName="h-80 sm:h-96" />
-            ) : (
-              <AvatarCanvas avatarConfig={avatarConfig} stage={stage} heightClassName="h-80 sm:h-96" />
-            )}
+            <AvatarStage25D imageUrl={stageImageUrl} stage={stage} heightClassName="h-80 sm:h-96" />
+            <AvatarCompanion />
           </div>
           <div className="border-t border-slate-100 p-5 text-xs text-slate-600">
             <p className="font-semibold text-slate-800">{stage.title}</p>
@@ -122,11 +78,6 @@ export default function AvatarPage() {
             <Sparkles className="h-5 w-5 text-indigo-600" />
             <h2 className="text-lg font-bold text-slate-900">今のあなたのアバター</h2>
           </div>
-          {viewMode === "3d" && (
-            <div className="flex justify-center">
-              <AvatarStagePortrait stage={stage} avatarConfig={avatarConfig} className="w-56" />
-            </div>
-          )}
           {studio.ideal ? (
             <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
               <p className="font-semibold text-slate-800">理想の姿</p>
@@ -214,15 +165,6 @@ export default function AvatarPage() {
         />
       )}
 
-      {isCustomizerOpen && (
-        <AvatarCustomizerModal
-          initialName={snapshot.profile.displayName}
-          initialConfig={avatarConfig}
-          stage={stage}
-          onSave={(displayName, config) => updateAvatarAndProfile({ displayName, avatarConfig: config })}
-          onClose={() => setIsCustomizerOpen(false)}
-        />
-      )}
     </div>
   );
 }
