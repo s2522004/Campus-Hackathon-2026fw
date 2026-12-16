@@ -9,7 +9,7 @@ import type { AvatarConfig } from "@/domain/types";
 /** AI 生成画像の絵柄 */
 export type AvatarImageStyle = "anime" | "chibi" | "realistic";
 
-export type AvatarImageProviderName = "gemini" | "openai" | "local-mock";
+export type AvatarImageProviderName = "cloudflare" | "gemini" | "openai" | "local-mock";
 
 /** 理想の姿の設定画面で入力する内容 */
 export interface IdealAvatarSettings {

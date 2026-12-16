@@ -36,7 +36,7 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
 
   if (hasReferenceImage) {
     lines.push(
-      "Keep the face, hairstyle and identity of the person in the reference image so it is clearly the same person.",
+      "Keep the face, hairstyle and identity of the person in the reference image (image 0) so it is clearly the same person.",
     );
   }
   lines.push(`Appearance: ${describeAvatarConfig(avatarConfig)}.`);

@@ -34,6 +34,18 @@ async function requestStageImage(body: AvatarImageGenerateRequest): Promise<Avat
   return json as AvatarImageGenerateResponse;
 }
 
+/** 参照画像の上限サイズ。Cloudflare の FLUX.2 は「512x512 未満」が条件なので少し小さくする */
+const REFERENCE_MAX_SIZE = 500;
+
+/**
+ * 参照画像を送信用に整える。
+ * SVG（モック画像）は参照にならないので送らない。どの画像生成AIでも読めるよう JPEG にする。
+ */
+async function prepareReferenceImage(dataUrl: string | null): Promise<string | null> {
+  if (!dataUrl || dataUrl.startsWith("data:image/svg")) return null;
+  return compressImageDataUrl(dataUrl, { maxSize: REFERENCE_MAX_SIZE, quality: 0.9, format: "jpeg" });
+}
+
 export function useAvatarGeneration() {
   const [progress, setProgress] = useState<AvatarGenerationProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,14 +64,15 @@ export function useAvatarGeneration() {
         for (const [index, stage] of stages.entries()) {
           setProgress({ currentStageId: stage.id, done: index, total: stages.length });
 
-          const referenceImage = index === 0 ? params.referencePhoto : (baseImage ?? params.referencePhoto);
+          const rawReference = index === 0 ? params.referencePhoto : (baseImage ?? params.referencePhoto);
+          const referenceImage = await prepareReferenceImage(rawReference);
           const result = await requestStageImage({
             stageId: stage.id,
             style: params.ideal.style,
             avatarConfig: params.avatarConfig,
             currentDescription: params.ideal.currentDescription,
             idealDescription: params.ideal.idealDescription,
-            referenceImage: referenceImage?.startsWith("data:image/svg") ? null : referenceImage,
+            referenceImage,
           });
 
           const dataUrl = await compressImageDataUrl(result.imageDataUrl);

@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- data URL のプレビューを表示するため */
 import React, { useState, type ChangeEvent, type FormEvent } from "react";
-import { ImagePlus, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Sparkles, Trash2 } from "lucide-react";
 import type { AvatarConfig } from "@/domain/types";
 import type { AvatarImageStyle } from "@/domain/avatar/types";
 import {
@@ -14,6 +14,7 @@ import {
 import { compressImageDataUrl } from "@/lib/image/compressImage";
 import { saveIdealSettings, saveReferencePhoto, useAvatarStudio } from "@/lib/storage/avatarStore";
 import { useAvatarGeneration } from "@/lib/avatar/useAvatarGeneration";
+import { CameraCapture } from "./CameraCapture";
 
 const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -25,7 +26,7 @@ interface IdealAvatarFormProps {
 
 /**
  * 理想の姿の設定フォーム。
- * 本人写真（任意）・今の見た目・理想の姿・絵柄を入力し、全進化段階の画像を生成する。
+ * 本人写真（任意・カメラ撮影 or 画像選択）・今の見た目・理想の姿・絵柄を入力し、全進化段階の画像を生成する。
  */
 export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormProps) {
   const studio = useAvatarStudio();
@@ -34,6 +35,7 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
   const [style, setStyle] = useState<AvatarImageStyle>(studio.ideal?.style ?? DEFAULT_AVATAR_IMAGE_STYLE);
   const [photo, setPhoto] = useState<string | null>(studio.referencePhoto);
   const [formError, setFormError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const { generateAll, progress, error: generationError, isGenerating } = useAvatarGeneration();
 
   async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
@@ -48,6 +50,16 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
       setPhoto(await compressImageDataUrl(file, { maxSize: 768, quality: 0.85 }));
     } catch {
       setFormError("写真を読み込めませんでした");
+    }
+  }
+
+  async function handleCameraCapture(dataUrl: string) {
+    setCameraOpen(false);
+    setFormError(null);
+    try {
+      setPhoto(await compressImageDataUrl(dataUrl, { maxSize: 768, quality: 0.85 }));
+    } catch {
+      setFormError("撮影した写真を読み込めませんでした");
     }
   }
 
@@ -74,13 +86,22 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-slate-800">あなたの写真（任意）</h2>
         <p className="text-xs text-slate-500">
-          顔がわかる写真があると、より本人に似たアバターになります。写真はこの端末にのみ保存され、画像生成のときだけ送信されます。
+          カメラで顔を撮影するか写真を選ぶと、より本人に似たアバターになります。写真はこの端末にのみ保存され、画像生成のときだけ画像生成AIのサービスに送信されます。
         </p>
         <div className="flex items-center gap-4">
           <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 text-xs text-slate-400">
             {photo ? <img src={photo} alt="写真のプレビュー" className="h-full w-full object-cover" /> : "未設定"}
           </div>
           <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              disabled={cameraOpen}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              カメラで撮影
+            </button>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
               <ImagePlus className="h-3.5 w-3.5" />
               写真を選ぶ
@@ -98,6 +119,7 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
             )}
           </div>
         </div>
+        {cameraOpen && <CameraCapture onCapture={handleCameraCapture} onClose={() => setCameraOpen(false)} />}
       </section>
 
       {/* 今の見た目 */}

@@ -3,7 +3,7 @@ import type { AvatarImageGenerateResponse } from "@/domain/avatar/types";
 import { findStageById } from "@/domain/avatar/rules";
 import { avatarImageGenerateRequestSchema } from "@/lib/ai/avatarImage/schema";
 import { buildAvatarImagePrompt } from "@/lib/ai/avatarImage/prompt";
-import { generateAvatarImage } from "@/lib/ai/avatarImage/providers";
+import { AvatarImageUserError, generateAvatarImage } from "@/lib/ai/avatarImage/providers";
 
 // 画像生成は 1 枚あたり数十秒かかることがある（Vercel のプラン上限に注意）
 export const maxDuration = 60;
@@ -50,6 +50,9 @@ export async function POST(request: Request) {
     return NextResponse.json(response);
   } catch (err) {
     console.error("POST /api/avatar/generate error:", err);
+    if (err instanceof AvatarImageUserError) {
+      return NextResponse.json({ error: err.message }, { status: 429 });
+    }
     return NextResponse.json({ error: "アバター画像の生成に失敗しました" }, { status: 500 });
   }
 }
