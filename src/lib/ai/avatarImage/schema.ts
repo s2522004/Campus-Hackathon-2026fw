@@ -10,7 +10,7 @@ const imageDataUrl = z
 
 export const avatarImageGenerateRequestSchema = z.object({
   stageId: z.string().min(1).max(50),
-  style: z.enum(["anime", "chibi", "realistic"]).default("anime"),
+  style: z.enum(["portrait", "realistic", "anime", "chibi"]).default("portrait"),
   avatarConfig: z.object({
     skinColor: hexColor,
     hairStyle: z.enum(["short", "bob", "spiky", "ponytail"]),
@@ -22,7 +22,17 @@ export const avatarImageGenerateRequestSchema = z.object({
   }),
   currentDescription: z.string().max(1000).default(""),
   idealDescription: z.string().max(1000).default(""),
+  appearance: z
+    .object({
+      skinTone: z.enum(["photo", "fair", "light", "medium", "tan", "deep"]),
+      hairColor: z.enum(["photo", "black", "darkBrown", "brown", "blonde", "red", "gray"]),
+      glasses: z.enum(["photo", "on", "off"]),
+    })
+    .default({ skinTone: "photo", hairColor: "photo", glasses: "photo" }),
   referenceImage: imageDataUrl.nullable().optional(),
+  templateImage: imageDataUrl.nullable().optional(),
+  baseImage: imageDataUrl.nullable().optional(),
+  variant: z.enum(["template-first", "painted", "webtoon", "chibi", "animated3d", "chibiLikeness"]).default("animated3d"),
 });
 
 export type AvatarImageGenerateRequestInput = z.infer<typeof avatarImageGenerateRequestSchema>;

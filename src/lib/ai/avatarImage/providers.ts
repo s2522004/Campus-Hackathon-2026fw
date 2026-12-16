@@ -16,8 +16,8 @@ import { createAvatarPlaceholderDataUrl } from "@/domain/avatar/placeholder";
 
 export interface ImageGenerationInput {
   prompt: string;
-  /** data URL */
-  referenceImage: string | null;
+  /** 参照画像（data URL）。順番がプロンプトの image 0, image 1 に対応する */
+  referenceImages: string[];
   stage: EvolutionStageDefinition;
   avatarConfig: AvatarConfig;
 }
@@ -76,7 +76,7 @@ function guessImageMimeType(base64: string): string {
 //   参照画像は input_image_0〜3 で渡す。512x512 未満にする必要がある（クライアントで縮小済み）。
 //   料金は出力 512x512 タイルごと（klein-4b: 約26 Neurons/タイル）なので、出力は 512x512 にする。
 // ---------------------------------------------------------------------------
-async function generateWithCloudflare({ prompt, referenceImage }: ImageGenerationInput): Promise<string> {
+async function generateWithCloudflare({ prompt, referenceImages }: ImageGenerationInput): Promise<string> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!accountId || !apiToken) {
@@ -88,10 +88,10 @@ async function generateWithCloudflare({ prompt, referenceImage }: ImageGeneratio
   form.append("prompt", prompt);
   form.append("width", "512");
   form.append("height", "512");
-  if (referenceImage) {
-    const blob = dataUrlToBlob(referenceImage);
-    form.append("input_image_0", blob, `reference.${blob.type.split("/")[1] ?? "jpeg"}`);
-  }
+  referenceImages.slice(0, 4).forEach((dataUrl, i) => {
+    const blob = dataUrlToBlob(dataUrl);
+    form.append(`input_image_${i}`, blob, `reference${i}.${blob.type.split("/")[1] ?? "jpeg"}`);
+  });
 
   // model は "@cf/xxx/yyy" 形式でスラッシュを含むので、エンコードしない
   const res = await fetch(
@@ -123,14 +123,14 @@ async function generateWithCloudflare({ prompt, referenceImage }: ImageGeneratio
 // ---------------------------------------------------------------------------
 // Gemini（generateContent に画像を含めると、その人物を元に画像を生成できる）
 // ---------------------------------------------------------------------------
-async function generateWithGemini({ prompt, referenceImage }: ImageGenerationInput): Promise<string> {
+async function generateWithGemini({ prompt, referenceImages }: ImageGenerationInput): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error("AVATAR_IMAGE_PROVIDER=gemini ですが GEMINI_API_KEY が設定されていません");
   const model = process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
 
   const parts: unknown[] = [{ text: prompt }];
-  if (referenceImage) {
-    const { mimeType, base64 } = parseDataUrl(referenceImage);
+  for (const dataUrl of referenceImages) {
+    const { mimeType, base64 } = parseDataUrl(dataUrl);
     parts.push({ inlineData: { mimeType, data: base64 } });
   }
 
@@ -158,20 +158,22 @@ async function generateWithGemini({ prompt, referenceImage }: ImageGenerationInp
 // ---------------------------------------------------------------------------
 // OpenAI（参照画像あり: /images/edits、なし: /images/generations）
 // ---------------------------------------------------------------------------
-async function generateWithOpenAI({ prompt, referenceImage }: ImageGenerationInput): Promise<string> {
+async function generateWithOpenAI({ prompt, referenceImages }: ImageGenerationInput): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("AVATAR_IMAGE_PROVIDER=openai ですが OPENAI_API_KEY が設定されていません");
   const model = process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-1";
   const base = "https://api.openai.com/v1/images";
 
   let res: Response;
-  if (referenceImage) {
-    const blob = dataUrlToBlob(referenceImage);
+  if (referenceImages.length > 0) {
     const form = new FormData();
     form.append("model", model);
     form.append("prompt", prompt);
     form.append("size", "1024x1024");
-    form.append("image[]", blob, `reference.${blob.type.split("/")[1] ?? "png"}`);
+    referenceImages.forEach((dataUrl, i) => {
+      const blob = dataUrlToBlob(dataUrl);
+      form.append("image[]", blob, `reference${i}.${blob.type.split("/")[1] ?? "png"}`);
+    });
     res = await fetch(`${base}/edits`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}` },

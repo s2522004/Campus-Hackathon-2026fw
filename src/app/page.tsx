@@ -20,7 +20,8 @@ import {
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
-import { AvatarCanvas } from "@/components/avatar/AvatarCanvas";
+import { MainAvatarView, useHasAvatarImages } from "@/components/avatar/MainAvatarView";
+import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
 
 export default function HomePage() {
@@ -36,6 +37,7 @@ export default function HomePage() {
   } = useGoalStore();
 
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const hasAvatarImages = useHasAvatarImages();
 
   const todaysTasks = useMemo(() => {
     return snapshot.tasks.filter((task) =>
@@ -96,21 +98,33 @@ export default function HomePage() {
                   </h1>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsCustomizerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
-                >
-                  <Palette className="h-3.5 w-3.5 text-indigo-600" />
-                  見た目を変える
-                </button>
+                {hasAvatarImages ? (
+                  // AI画像の見た目（肌・髪の色・メガネ）は理想の姿の設定画面で変えて作り直す
+                  <Link
+                    href="/avatar/ideal#appearance"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-indigo-600" />
+                    見た目を変える
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomizerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-indigo-600" />
+                    見た目を変える
+                  </button>
+                )}
               </div>
 
-              <AvatarCanvas
+              <MainAvatarView
                 avatarConfig={snapshot.profile.avatarConfig}
                 stage={progress.currentStage}
                 celebrationTrigger={celebration?.id ?? 0}
               />
+              <AvatarRefreshNotice className="mb-4" />
             </div>
 
             <div className="space-y-4 border-t border-slate-100 p-5">

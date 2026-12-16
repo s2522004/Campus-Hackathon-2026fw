@@ -6,15 +6,65 @@ import {
   PROGRESSION_CONFIG,
   type EvolutionStageDefinition,
 } from "@/domain/progression/rules";
-import type { AvatarImageStyle } from "@/domain/avatar/types";
+import type {
+  AvatarAppearance,
+  AvatarGlasses,
+  AvatarHairColor,
+  AvatarImageStyle,
+  AvatarSkinTone,
+} from "@/domain/avatar/types";
 
 export const AVATAR_IMAGE_STYLES: { value: AvatarImageStyle; label: string; description: string }[] = [
+  { value: "portrait", label: "似顔絵（おすすめ）", description: "本人の特徴を残したイラスト" },
+  { value: "realistic", label: "リアル", description: "写真に近い見た目" },
   { value: "anime", label: "アニメ風", description: "親しみやすいイラスト調" },
   { value: "chibi", label: "デフォルメ", description: "2〜3頭身のかわいい系" },
-  { value: "realistic", label: "リアル", description: "写真に近い見た目" },
 ];
 
-export const DEFAULT_AVATAR_IMAGE_STYLE: AvatarImageStyle = "anime";
+/** 本人に似せることを優先するため、似顔絵イラストを既定にする */
+export const DEFAULT_AVATAR_IMAGE_STYLE: AvatarImageStyle = "portrait";
+
+/**
+ * 本番で使う画像の作り方。D1（3Dアニメ映画風・テンプレートなし）に決定（2026-12-16、チームで比較して決めた）。
+ * 他の作り方は /avatar の開発用「作り方の比較」で試せる。
+ */
+export const DEFAULT_AVATAR_PROMPT_VARIANT = "animated3d" as const;
+
+/** 今の作り方より前に作った画像か（作り直しをすすめる表示に使う） */
+export function isAvatarImageOutdated(image: { variant?: string }): boolean {
+  return image.variant !== DEFAULT_AVATAR_PROMPT_VARIANT;
+}
+
+/** 段階ごとのテンプレート画像（全ユーザー共通。scripts/generate-avatar-templates.mjs で作る） */
+export function getAvatarTemplateUrl(stageId: string): string {
+  return `/avatar-templates/${stageId}.jpg`;
+}
+
+/** 見た目の調整の既定値：すべて写真に合わせる */
+export const DEFAULT_AVATAR_APPEARANCE: AvatarAppearance = { skinTone: "photo", hairColor: "photo", glasses: "photo" };
+
+export const AVATAR_SKIN_TONES: { value: Exclude<AvatarSkinTone, "photo">; label: string; color: string; prompt: string }[] = [
+  { value: "fair", label: "とても明るい", color: "#f6dcc8", prompt: "very fair" },
+  { value: "light", label: "明るい", color: "#efc9a6", prompt: "light" },
+  { value: "medium", label: "ふつう", color: "#dcae84", prompt: "medium" },
+  { value: "tan", label: "小麦色", color: "#c08a5e", prompt: "tan" },
+  { value: "deep", label: "濃い", color: "#8a5a3b", prompt: "deep brown" },
+];
+
+export const AVATAR_HAIR_COLORS: { value: Exclude<AvatarHairColor, "photo">; label: string; color: string; prompt: string }[] = [
+  { value: "black", label: "黒", color: "#1f1a17", prompt: "black" },
+  { value: "darkBrown", label: "こげ茶", color: "#4a3022", prompt: "dark brown" },
+  { value: "brown", label: "茶", color: "#8a5a35", prompt: "light brown" },
+  { value: "blonde", label: "金", color: "#e3c16f", prompt: "blonde" },
+  { value: "red", label: "赤", color: "#a8452f", prompt: "red" },
+  { value: "gray", label: "グレー", color: "#a3a3a3", prompt: "gray" },
+];
+
+export const AVATAR_GLASSES_OPTIONS: { value: AvatarGlasses; label: string }[] = [
+  { value: "photo", label: "写真に合わせる" },
+  { value: "on", label: "かける" },
+  { value: "off", label: "かけない" },
+];
 
 /** 理想の姿の入力例（目標ジャンル別） */
 export const IDEAL_AVATAR_EXAMPLES: { label: string; text: string }[] = [
