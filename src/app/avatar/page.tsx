@@ -30,7 +30,7 @@ const VIEW_MODES = [
 
 /** アバター画面：アバターの表示・進化状況・理想の姿 */
 export default function AvatarPage() {
-  const { snapshot, isHydrated, progress, updateAvatarAndProfile } = useGoalStore();
+  const { snapshot, isHydrated, progress, evolution, updateAvatarAndProfile } = useGoalStore();
   const studio = useAvatarStudio();
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
   const [previewStage, setPreviewStage] = useState<EvolutionStageDefinition | null>(null);
@@ -110,7 +110,7 @@ export default function AvatarPage() {
             <p className="mt-0.5">{stage.description}</p>
             {progress.nextStage && (
               <p className="mt-1.5 font-medium text-indigo-600">
-                次の進化「{progress.nextStage.name}」まであと {Math.max(1, progress.nextStage.minLevel - progress.level)} レベル（現在 Lv.{progress.level}）
+                次の進化「{progress.nextStage.name}」まであと {Math.max(1, Math.ceil(progress.nextStage.minAchievementRate - evolution.achievementRate))}%（現在の目標達成率 {Math.floor(evolution.achievementRate)}%）
               </p>
             )}
           </div>
@@ -153,7 +153,7 @@ export default function AvatarPage() {
       {/* 進化の道のり */}
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <h2 className="mb-4 text-lg font-bold text-slate-900">進化の道のり</h2>
-        <AvatarEvolutionRoadmap currentLevel={progress.level} avatarConfig={avatarConfig} />
+        <AvatarEvolutionRoadmap currentStageNumber={progress.currentStage.stageNumber} avatarConfig={avatarConfig} />
       </section>
 
       {/* 開発用：進化演出の確認 */}

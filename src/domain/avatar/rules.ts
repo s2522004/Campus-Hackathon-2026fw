@@ -77,7 +77,7 @@ export const IDEAL_AVATAR_EXAMPLES: { label: string; text: string }[] = [
 
 /** 進化段階を昇順で返す */
 export function getSortedStages(): EvolutionStageDefinition[] {
-  return [...PROGRESSION_CONFIG.evolutionStages].sort((a, b) => a.minLevel - b.minLevel);
+  return [...PROGRESSION_CONFIG.evolutionStages].sort((a, b) => a.stageNumber - b.stageNumber);
 }
 
 export function findStageById(stageId: string): EvolutionStageDefinition | null {

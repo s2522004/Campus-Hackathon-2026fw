@@ -29,6 +29,7 @@ export default function HomePage() {
     snapshot,
     isHydrated,
     progress,
+    evolution,
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
@@ -161,8 +162,8 @@ export default function HomePage() {
                 <p className="mt-0.5">{progress.currentStage.description}</p>
                 {progress.nextStage && (
                   <p className="mt-1.5 font-medium text-indigo-600">
-                    次の進化「{progress.nextStage.name}」まであと{" "}
-                    {Math.max(1, progress.nextStage.minLevel - progress.level)} レベル！
+                    目標達成率 {Math.floor(evolution.achievementRate)}%：次の進化「{progress.nextStage.name}」まであと{" "}
+                    {Math.max(1, Math.ceil(progress.nextStage.minAchievementRate - evolution.achievementRate))}%！
                   </p>
                 )}
               </div>
@@ -170,7 +171,7 @@ export default function HomePage() {
               {/* 進化段階ロードマップ */}
               <div className="grid grid-cols-4 gap-1.5 pt-1">
                 {PROGRESSION_CONFIG.evolutionStages.map((s) => {
-                  const unlocked = progress.level >= s.minLevel;
+                  const unlocked = s.stageNumber <= progress.currentStage.stageNumber;
                   return (
                     <div
                       key={s.id}
@@ -180,7 +181,7 @@ export default function HomePage() {
                           : "border-slate-100 bg-slate-50 text-slate-400"
                       }`}
                     >
-                      <div>Lv.{s.minLevel}+</div>
+                      <div>{s.minAchievementRate}%+</div>
                       <div className="truncate">{s.name}</div>
                     </div>
                   );

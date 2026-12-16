@@ -7,7 +7,8 @@ import { getSortedStages } from "@/domain/avatar/rules";
 import { AvatarStagePortrait } from "@/components/avatar/AvatarStagePortrait";
 
 interface AvatarEvolutionRoadmapProps {
-  currentLevel: number;
+  /** 到達済みの段階番号（達成率で決まり、下がらない） */
+  currentStageNumber: number;
   avatarConfig: AvatarConfig;
 }
 
@@ -15,14 +16,14 @@ interface AvatarEvolutionRoadmapProps {
  * 「今の自分 → 理想の姿」までの全段階を並べる。
  * 未到達の中間段階は隠し、最終段階（理想の姿）だけは目標として見せる（モチベーション用・仮の方針）。
  */
-export function AvatarEvolutionRoadmap({ currentLevel, avatarConfig }: AvatarEvolutionRoadmapProps) {
+export function AvatarEvolutionRoadmap({ currentStageNumber, avatarConfig }: AvatarEvolutionRoadmapProps) {
   const stages = getSortedStages();
   const last = stages[stages.length - 1];
 
   return (
     <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {stages.map((stage) => {
-        const unlocked = currentLevel >= stage.minLevel;
+        const unlocked = stage.stageNumber <= currentStageNumber;
         const visible = unlocked || stage.id === last.id;
         return (
           <li key={stage.id} className={`flex flex-col items-center ${unlocked ? "" : "opacity-60"}`}>
@@ -38,7 +39,7 @@ export function AvatarEvolutionRoadmap({ currentLevel, avatarConfig }: AvatarEvo
                 </span>
               </div>
             )}
-            <span className="mt-1 text-[10px] text-slate-400">Lv.{stage.minLevel}〜</span>
+            <span className="mt-1 text-[10px] text-slate-400">達成率 {stage.minAchievementRate}%〜</span>
           </li>
         );
       })}

@@ -41,6 +41,8 @@ export interface UserProfile {
   displayName: string;
   totalExp: number;
   avatarConfig: AvatarConfig;
+  /** これまでに到達した最高の進化段階 ID（段階は下がらないので、これより下には戻らない） */
+  highestStageId?: string;
   createdAt: string;
   updatedAt: string;
 }
