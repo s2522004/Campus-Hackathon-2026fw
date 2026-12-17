@@ -82,3 +82,28 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.src = src;
   });
 }
+
+/**
+ * 切り抜き済みの顔写真（cropFace の結果）から、さらに顔だけをアップにする。
+ * cropFace は「顔の幅の 2.2 倍・少し上寄り」で切り抜くので、顔は中央やや下・幅の約45%にある。
+ * 目・眉・鼻・口が大きく写るように、その周りを正方形で切り抜く（顔検出はやり直さない）。
+ */
+export async function cropFaceCloseup(dataUrl: string, outputSize = 500): Promise<string | null> {
+  try {
+    const img = await loadImage(dataUrl);
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const size = Math.min(w, h) * 0.62;
+    const sx = clamp(w / 2 - size / 2, 0, w - size);
+    const sy = clamp(h * 0.56 - size / 2, 0, h - size);
+    const canvas = document.createElement("canvas");
+    canvas.width = outputSize;
+    canvas.height = outputSize;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, sx, sy, size, size, 0, 0, outputSize, outputSize);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  } catch {
+    return null;
+  }
+}

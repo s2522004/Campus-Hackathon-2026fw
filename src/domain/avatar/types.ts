@@ -37,6 +37,10 @@ export interface AvatarAppearance {
  *  - chibi          : C3 デフォルメ（2.5頭身・ミー文字風）
  *  - animated3d     : D1 3Dアニメ映画風（似ているのにかわいい中間）
  *  - chibiLikeness  : D2 似せ重視のデフォルメ（頭は控えめ、顔の形などは写真どおり）
+ *  - animated3dMatte: E1 D1 のAIらしさ（ツヤ・作り込みすぎ）を抑えたもの
+ *  - toon3d         : E2 トゥーン調3D（ゲームのような、くっきりした塗りと輪郭線）
+ *  - matteLikeness  : F1 E1 に「似せる」指示を強く入れたもの（F2 は F1 に顔のアップ写真を足したもの）
+ *  - likenessRefine : F3 の2回目。F1 の画像の顔だけを写真に近づけて描き直す（baseImage = F1 の画像）
  *  （D3 は painted で描いた画像を chibi に変換する2段階。組み合わせなので variant はない）
  */
 export type AvatarPromptVariant =
@@ -45,7 +49,11 @@ export type AvatarPromptVariant =
   | "webtoon"
   | "chibi"
   | "animated3d"
-  | "chibiLikeness";
+  | "chibiLikeness"
+  | "animated3dMatte"
+  | "toon3d"
+  | "matteLikeness"
+  | "likenessRefine";
 
 /** 理想の姿の設定画面で入力する内容 */
 export interface IdealAvatarSettings {
@@ -98,6 +106,8 @@ export interface AvatarImageGenerateRequest {
   templateImage?: string | null;
   /** 段階をまたいで同じキャラクターに見せるための、段階1で描いた画像（段階2〜4で使う）。data URL */
   baseImage?: string | null;
+  /** 顔のアップ（目・鼻・口を細かく見せるため。写真と一緒に渡す）。data URL */
+  faceCloseup?: string | null;
   /** 画像の作り方（省略時 template-first） */
   variant?: AvatarPromptVariant;
 }
