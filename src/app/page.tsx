@@ -1,5 +1,7 @@
 "use client";
 
+import { avatarDemo } from "@/lib/storage/localRepository";
+import { localDemo } from "@/lib/supabase/client";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -37,21 +39,21 @@ export default function HomePage() {
 
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
 
+  const goalMap = useMemo(() => {
+    return new Map(snapshot.goals.map((g) => [g.id, g]));
+  }, [snapshot.goals]);
+
   const todaysTasks = useMemo(() => {
     return snapshot.tasks.filter((task) =>
-      isTaskForToday(task, snapshot.taskLogs)
+      goalMap.get(task.goalId)?.status === "active" && isTaskForToday(task, snapshot.taskLogs)
     );
-  }, [snapshot.tasks, snapshot.taskLogs]);
+  }, [goalMap, snapshot.tasks, snapshot.taskLogs]);
 
   const completedTodayCount = useMemo(() => {
     return todaysTasks.filter((t) =>
       isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
     ).length;
   }, [todaysTasks, snapshot.taskLogs]);
-
-  const goalMap = useMemo(() => {
-    return new Map(snapshot.goals.map((g) => [g.id, g]));
-  }, [snapshot.goals]);
 
   if (!isHydrated) {
     return (
@@ -63,6 +65,12 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
+      {avatarDemo && (
+        <aside className="rounded-2xl bg-indigo-50 px-5 py-3 text-sm text-indigo-950">
+          <strong>アバター動作確認用 · 合計 {progress.totalExp} EXP</strong>
+          <p>上から順にタスクを完了すると、160・700・1980 EXP で進化します。目標一覧の「初期データに戻す」でやり直せます。</p>
+        </aside>
+      )}
       {/* タスク達成・レベルアップ・進化通知バナー */}
       {celebration && (
         <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3.5 text-white shadow-md">
@@ -176,7 +184,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 右カラム：今日のタスク＆進行中の目標 */}
+        {/* 右カラム：今日のタスク＆目標一覧 */}
         <section className="space-y-6 lg:col-span-7">
           {/* 今日取り組むべきタスク */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -206,7 +214,7 @@ export default function HomePage() {
                   今日のタスクはまだありません
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  AIと一緒に目標を立てて、最初の小さなタスクを作成しましょう。
+                  新しい目標を作成するか、目標一覧からタスクを確認できます。
                 </p>
                 <Link
                   href="/goals/new"
@@ -228,6 +236,7 @@ export default function HomePage() {
                     <li key={task.id}>
                       <button
                         type="button"
+                        aria-pressed={completed}
                         onClick={() => toggleTaskComplete(task.id)}
                         className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
                           completed
@@ -281,22 +290,26 @@ export default function HomePage() {
             )}
           </div>
 
-          {/* 進行中の目標一覧 */}
+          {/* 目標一覧 */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Target className="h-5 w-5 text-indigo-600" />
-                <h2 className="text-lg font-bold text-slate-900">進行中の目標</h2>
+                <h2 className="text-lg font-bold text-slate-900">目標一覧</h2>
               </div>
-              <button
-                type="button"
-                onClick={resetAllData}
-                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600"
-                title="デモデータを初期状態に戻す"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                初期データに戻す
-              </button>
+              {localDemo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm("このデモのタスクとアバター設定を初期状態に戻しますか？")) resetAllData();
+                  }}
+                  className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600"
+                  title="デモデータを初期状態に戻す"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  初期データに戻す
+                </button>
+              )}
             </div>
 
             {snapshot.goals.length === 0 ? (
@@ -332,17 +345,23 @@ export default function HomePage() {
                           {goal.description}
                         </p>
                       )}
-                      <div className="mt-3 flex items-center gap-3">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-all"
-                            style={{ width: `${rate}%` }}
-                          />
-                        </div>
-                        <span className="text-xs font-semibold text-slate-600">
-                          {doneCount}/{goalTasks.length} タスク ({rate}%)
+                      {goal.status === "completed" ? (
+                        <span className="mt-3 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                          達成済み
                         </span>
-                      </div>
+                      ) : (
+                        <div className="mt-3 flex items-center gap-3">
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all"
+                              style={{ width: `${rate}%` }}
+                            />
+                          </div>
+                          <span className="text-xs font-semibold text-slate-600">
+                            {doneCount}/{goalTasks.length} タスク ({rate}%)
+                          </span>
+                        </div>
+                      )}
                     </Link>
                   );
                 })}

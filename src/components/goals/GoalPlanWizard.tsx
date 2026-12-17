@@ -1,5 +1,6 @@
 "use client";
 
+import { aiHeaders } from "@/lib/supabase/client";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -69,7 +70,7 @@ export function GoalPlanWizard() {
     try {
       const res = await fetch("/api/ai/questions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await aiHeaders(),
         body: JSON.stringify({
           title: title.trim(),
           category,
@@ -103,7 +104,7 @@ export function GoalPlanWizard() {
     try {
       const res = await fetch("/api/ai/plan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await aiHeaders(),
         body: JSON.stringify({
           title: title.trim(),
           category,

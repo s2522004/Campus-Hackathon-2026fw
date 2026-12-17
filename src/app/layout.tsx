@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { GoalProvider } from "@/lib/storage/GoalContext";
+import { AccountGate } from "@/lib/storage/AccountGate";
 import { AppHeader } from "@/components/layout/AppHeader";
 
 export const metadata: Metadata = {
@@ -17,12 +17,12 @@ export default function RootLayout({
   return (
     <html lang="ja">
       <body className="min-h-screen antialiased">
-        <GoalProvider>
+        <AccountGate>
           <AppHeader />
           <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
             {children}
           </main>
-        </GoalProvider>
+        </AccountGate>
       </body>
     </html>
   );
