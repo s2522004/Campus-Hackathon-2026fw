@@ -1,7 +1,8 @@
 /**
  * 画像生成AIに渡すプロンプトを組み立てる。
  *
- * 本番は D1「3Dアニメ映画風」（animated3d）：テンプレートを使わず、写真から直接描く。
+ * 本番は F1「ツヤを抑えた3Dアニメ映画風＋似せる指示」（matteLikeness）：テンプレートを使わず、写真から直接描く。
+ *  （AI 生成っぽいツヤ・作り込みを抑え、顔のパーツを細かく指定して美化しないようにしたもの）
  *  - image 0 = 本人の顔写真、image 1 = 段階1で描いた画像（段階2〜4のみ。顔と絵柄をそろえる）
  *  - 段階ごとの違いは服装（STAGE_OUTFITS）と表情で表す。絵柄と背景は全員共通
  *
@@ -32,9 +33,15 @@ export interface BuildAvatarImagePromptInput {
   hasPhoto: boolean;
   /** 段階1で描いた画像を渡しているか（テンプレートを使わない作り方の段階2〜4） */
   hasBaseImage?: boolean;
+  /** 顔のアップを何番目の画像として渡しているか（渡していなければ undefined） */
+  closeupImageIndex?: number;
   /** 画像の作り方（開発中の比較用。既定 template-first） */
   variant?: AvatarPromptVariant;
 }
+
+/** 似せることを最優先にするときに、写真から写す顔の特徴（F1〜F3） */
+const LIKENESS_DETAILS =
+  "face shape and jawline, cheek fullness, eye shape (eyelid type, eye size, distance between the eyes), eyebrow shape, thickness and angle, nose width and length, lip shape and thickness, hairline, hair part, bangs and hair length, and apparent age, gender and ethnicity";
 
 /** テンプレートを使わないときに文章で伝える、段階ごとの服装（段階が上がるほどきちんとした服に） */
 const STAGE_OUTFITS: Record<string, string> = {
@@ -57,7 +64,7 @@ export function orderReferenceImages(
 }
 
 /** テンプレートを使わない作り方の絵柄（イラストらしさ：painted < animated3d ≒ webtoon < chibiLikeness < chibi） */
-const DIRECT_STYLES: Record<Exclude<AvatarPromptVariant, "template-first">, string> = {
+const DIRECT_STYLES: Record<Exclude<AvatarPromptVariant, "template-first" | "likenessRefine">, string> = {
   painted:
     "Digital painted illustration of the person in image 0, painterly soft brush strokes and stylized shading, like a skilled illustrator's portrait. Clearly an illustration, not a photo: slightly simplified skin texture and details.",
   webtoon:
@@ -66,6 +73,14 @@ const DIRECT_STYLES: Record<Exclude<AvatarPromptVariant, "template-first">, stri
     "Cute stylized 3D-cartoon avatar of the person in image 0, like Apple Memoji or Bitmoji: big head, simplified rounded features, smooth shading. Clearly a cartoon avatar.",
   animated3d:
     "Portrait of the person in image 0 as a character in a modern 3D animated feature film: soft stylized 3D rendering, smooth skin, slightly larger expressive eyes, stylized hair, natural head proportions. Charming and friendly, clearly a 3D cartoon character, not a photo.",
+  // E1・E2：AI 生成っぽさ（ツヤツヤの肌・作り込みすぎ・ドラマチックな照明）を抑える試作
+  animated3dMatte:
+    "Portrait of the person in image 0 as a character in a modern 3D animated feature film, with a hand-crafted, art-directed look: matte materials (no glossy or plastic skin), subtle skin texture and slight natural asymmetry, simple soft studio lighting from one side, restrained natural colors, clean simple shapes without excessive fine detail. Natural relaxed smile. Clearly a 3D cartoon character, not a photo.",
+  toon3d:
+    "Portrait of the person in image 0 as a cel-shaded 3D character, like a stylized anime-style video game: flat toon shading with two or three clear tones, crisp clean outlines, simple solid colors, no glossy highlights and no realistic textures. Natural head proportions, slightly larger eyes. Clearly a stylized game character, not a photo.",
+  // F1：E1 のまま、デフォルメを控えめにして顔立ちを写真どおりに
+  matteLikeness:
+    "Portrait of the person in image 0 as a character in a modern 3D animated feature film, with a hand-crafted, art-directed look: matte materials (no glossy or plastic skin), subtle skin texture, simple soft studio lighting from one side, restrained natural colors, clean simple shapes. Only subtle stylization: natural eye size and real face proportions. Their natural expression with a slight smile. Clearly a 3D cartoon character, not a photo.",
   chibiLikeness:
     "Cute stylized 3D-cartoon avatar of the person in image 0, Memoji-like smooth shading, but with only a slightly enlarged head. Keep their real face shape, jawline, eye shape, eyebrow thickness, nose and mouth exactly like the photo, only simplified. Clearly a cartoon avatar.",
 };
@@ -92,7 +107,16 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
 
   const variant = input.variant ?? "template-first";
   const outfit = `Wearing ${STAGE_OUTFITS[stage.id] ?? "casual clothes"}.`;
-  if (variant !== "template-first" && !hasPhoto) {
+  const likenessFirst = variant === "matteLikeness" || variant === "likenessRefine";
+  if (variant === "likenessRefine") {
+    // F3 の2回目：image 1（1回目の結果）の絵柄はそのまま、顔だけ写真に近づける
+    lines.push(
+      "Image 0 is a photo of a real person. Image 1 is a 3D animated character portrait of that same person.",
+      "Redraw image 1 with exactly the same art style, matte rendering, lighting, outfit, framing, zoom and plain background,",
+      `but correct the face so it matches the person in image 0 much more closely: ${LIKENESS_DETAILS}.`,
+      "Do not beautify, do not make the face more symmetrical, do not change their ethnicity. Keep it a stylized 3D cartoon character, not a photo.",
+    );
+  } else if (variant !== "template-first" && !hasPhoto) {
     // 写真がないときは 3D アバターの設定を手がかりに描く
     lines.push(
       DIRECT_STYLES[variant].replaceAll("the person in image 0", "a young adult"),
@@ -102,7 +126,9 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
   } else if (variant !== "template-first") {
     lines.push(
       DIRECT_STYLES[variant],
-      `Make it clearly recognizable as this person: keep their ${fromPhoto.join(", ")}, hair length, apparent gender and age. Like a caricature artist, keep their most distinctive features, but stay flattering.`,
+      likenessFirst
+        ? `Likeness is the top priority: someone who knows them must recognize them instantly. Copy exactly their ${LIKENESS_DETAILS}. Do not beautify, do not make the face more symmetrical, do not change their ethnicity or proportions; only simplify the rendering.`
+        : `Make it clearly recognizable as this person: keep their ${fromPhoto.join(", ")}, hair length, apparent gender and age. Like a caricature artist, keep their most distinctive features, but stay flattering.`,
       `Head and shoulders from the chest up, facing the viewer, centered, face large. ${outfit} Plain flat light gray background.`,
     );
     if (input.hasBaseImage) {
@@ -122,6 +148,11 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
     lines.push(
       "Image 0 is a character template. Draw a character in the exact art style of image 0: same line art, shading, coloring, framing and zoom, outfit and plain background as image 0.",
       `The character looks like this: ${describeAvatarConfig(avatarConfig)}.`,
+    );
+  }
+  if (input.closeupImageIndex !== undefined) {
+    lines.push(
+      `Image ${input.closeupImageIndex} is a close-up of the same person's face from the photo: use it to copy the exact shape of their eyes, eyebrows, nose and mouth.`,
     );
   }
   if (fixed.length > 0) lines.push(`Also: ${fixed.join(", ")}.`);

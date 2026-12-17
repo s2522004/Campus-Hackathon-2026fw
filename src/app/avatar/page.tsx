@@ -10,6 +10,7 @@ import { useGoalStore } from "@/lib/storage/GoalContext";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { AvatarStage25D } from "@/components/avatar/AvatarStage25D";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
+import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
 import { AvatarEvolutionRoadmap } from "@/components/avatar/AvatarEvolutionRoadmap";
 import { EvolutionOverlay } from "@/components/avatar/EvolutionOverlay";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
@@ -47,7 +48,7 @@ export default function AvatarPage() {
                 <span className="inline-flex rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
                   Stage {stage.stageNumber} · {stage.name}
                 </span>
-                <h1 className="mt-1.5 text-lg font-bold text-slate-900">{snapshot.profile.displayName}</h1>
+                <AvatarNameEditor className="mt-1.5" />
               </div>
               {/* AI画像の見た目（肌・髪の色・メガネ）は理想の姿の設定画面で変えて作り直す */}
               <Link

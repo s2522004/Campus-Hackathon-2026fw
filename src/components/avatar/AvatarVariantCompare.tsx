@@ -2,23 +2,38 @@
 
 /* eslint-disable @next/next/no-img-element -- data URL の画像をそのまま表示するため */
 /**
- * 開発用：同じ写真から段階1を3通りの絵柄で生成して見比べる（保存はしない）。
- * 「本人と分かる（C1 厚塗り）」と「毎日見たい（C3 デフォルメ）」の中間を、実際の顔で確かめるためのもの。
- * 1回で4枚生成する（D3 は2段階）ので、Cloudflare の無料枠を約130 Neurons 使う。
+ * 開発用：同じ写真から段階1を何通りかで生成して見比べる（保存はしない）。
+ * 今は E1（ツヤを抑えた3D・チームで一番人気）を、もっと本人に似せる試作（F1〜F3）と比べる。
+ *  - F1：E1 に「似せる」指示を強く入れる
+ *  - F2：F1 ＋ 顔のアップ写真も渡す（目・鼻・口を細かく見せる）
+ *  - F3：F1 の画像の顔だけを、写真に近づけて描き直す（F1 の結果を使う2回目の生成）
+ * 1回で4枚生成するので、Cloudflare の無料枠を約150 Neurons 使う。
  */
 import React, { useState } from "react";
 import { FlaskConical, Loader2 } from "lucide-react";
 import type { AvatarConfig } from "@/domain/types";
-import type { AvatarPromptVariant } from "@/domain/avatar/types";
+import type { AvatarImageGenerateRequest, AvatarPromptVariant } from "@/domain/avatar/types";
 import { DEFAULT_AVATAR_APPEARANCE, DEFAULT_AVATAR_IMAGE_STYLE, getSortedStages } from "@/domain/avatar/rules";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
-import { loadTemplateImage, prepareReferenceImage, requestStageImage } from "@/lib/avatar/useAvatarGeneration";
+import { prepareReferenceImage, requestStageImage } from "@/lib/avatar/useAvatarGeneration";
+import { cropFaceCloseup } from "@/lib/image/cropFace";
 
-/** steps を順番に生成し、前の結果を次の参照画像にする（1つなら写真から直接） */
-const VARIANTS: { key: string; steps: AvatarPromptVariant[]; label: string; description: string }[] = [
-  { key: "d1", steps: ["animated3d"], label: "D1：3Dアニメ映画風", description: "似ているのにかわいい中間" },
-  { key: "d2", steps: ["chibiLikeness"], label: "D2：似せ重視のデフォルメ", description: "C3 の顔の形などを写真どおりに" },
-  { key: "d3", steps: ["painted", "chibi"], label: "D3：2段階で変換", description: "C1 を描いてから C3 の絵柄に" },
+interface CompareVariant {
+  key: string;
+  variant: AvatarPromptVariant;
+  label: string;
+  description: string;
+  /** 顔のアップ写真も渡すか */
+  withCloseup?: boolean;
+  /** この key の結果を下書き（baseImage）にして描き直す */
+  refineFrom?: string;
+}
+
+const VARIANTS: CompareVariant[] = [
+  { key: "e1", variant: "animated3dMatte", label: "E1：ツヤを抑えた3D", description: "今いちばん人気の作り方" },
+  { key: "f1", variant: "matteLikeness", label: "F1：E1＋似せる指示", description: "顔のパーツを細かく指定・美化しない" },
+  { key: "f2", variant: "matteLikeness", withCloseup: true, label: "F2：F1＋顔のアップ", description: "目・鼻・口のアップ写真も渡す" },
+  { key: "f3", variant: "likenessRefine", refineFrom: "f1", label: "F3：F1の顔を直す", description: "F1 を写真と見比べて顔だけ描き直す" },
 ];
 
 type Result = { status: "loading" } | { status: "done"; image: string; prompt: string } | { status: "error"; message: string };
@@ -26,6 +41,7 @@ type Result = { status: "loading" } | { status: "done"; image: string; prompt: s
 export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarConfig }) {
   const studio = useAvatarStudio();
   const [sentPhoto, setSentPhoto] = useState<string | null>(null);
+  const [closeup, setCloseup] = useState<string | null>(null);
   const [results, setResults] = useState<Partial<Record<string, Result>>>({});
   const isRunning = Object.values(results).some((r) => r?.status === "loading");
 
@@ -37,39 +53,50 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
       setResults({});
       return;
     }
-    const templateImage = await loadTemplateImage(stage.id);
+    const faceCloseup = await prepareReferenceImage(await cropFaceCloseup(photo));
+    setCloseup(faceCloseup);
     setResults(Object.fromEntries(VARIANTS.map((v) => [v.key, { status: "loading" }])));
 
-    // 3通りを同時に生成する（D3 の中は順番に）
-    await Promise.all(
-      VARIANTS.map(async ({ key, steps }) => {
-        try {
-          let reference: string | null = photo;
-          let image = "";
-          const prompts: string[] = [];
-          for (const variant of steps) {
-            const res = await requestStageImage({
-              stageId: stage.id,
-              style: studio.ideal?.style ?? DEFAULT_AVATAR_IMAGE_STYLE,
-              avatarConfig,
-              currentDescription: studio.ideal?.currentDescription ?? "",
-              idealDescription: studio.ideal?.idealDescription ?? "",
-              appearance: studio.ideal?.appearance ?? DEFAULT_AVATAR_APPEARANCE,
-              referenceImage: reference,
-              templateImage,
-              variant,
-            });
-            image = res.imageDataUrl;
-            prompts.push(res.prompt);
-            reference = await prepareReferenceImage(image);
-          }
-          setResults((r) => ({ ...r, [key]: { status: "done", image, prompt: prompts.join("\n\n----\n\n") } }));
-        } catch (e) {
-          const message = e instanceof Error ? e.message : "生成に失敗しました";
-          setResults((r) => ({ ...r, [key]: { status: "error", message } }));
+    const base: Omit<AvatarImageGenerateRequest, "variant"> = {
+      stageId: stage.id,
+      style: studio.ideal?.style ?? DEFAULT_AVATAR_IMAGE_STYLE,
+      avatarConfig,
+      currentDescription: studio.ideal?.currentDescription ?? "",
+      idealDescription: studio.ideal?.idealDescription ?? "",
+      appearance: studio.ideal?.appearance ?? DEFAULT_AVATAR_APPEARANCE,
+      referenceImage: photo,
+    };
+    const generate = async (v: CompareVariant, baseImage: string | null = null): Promise<string | null> => {
+      try {
+        const res = await requestStageImage({
+          ...base,
+          variant: v.variant,
+          baseImage,
+          faceCloseup: v.withCloseup ? faceCloseup : null,
+        });
+        setResults((r) => ({ ...r, [v.key]: { status: "done", image: res.imageDataUrl, prompt: res.prompt } }));
+        return res.imageDataUrl;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "生成に失敗しました";
+        setResults((r) => ({ ...r, [v.key]: { status: "error", message } }));
+        return null;
+      }
+    };
+
+    // 下書きのいらないものは同時に生成し、F3 は F1 ができてから描き直す
+    const done: Record<string, Promise<string | null>> = {};
+    for (const v of VARIANTS.filter((v) => !v.refineFrom)) done[v.key] = generate(v);
+    await Promise.all([
+      ...Object.values(done),
+      ...VARIANTS.filter((v) => v.refineFrom).map(async (v) => {
+        const draft = await done[v.refineFrom!];
+        if (!draft) {
+          setResults((r) => ({ ...r, [v.key]: { status: "error", message: "下書き（F1）の生成に失敗しました" } }));
+          return;
         }
+        await generate(v, await prepareReferenceImage(draft));
       }),
-    );
+    ]);
   }
 
   return (
@@ -82,9 +109,9 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
           className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {isRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FlaskConical className="h-3.5 w-3.5" />}
-          段階1を3通りの絵柄で生成して比べる
+          段階1を E1 と「似せる」試作で比べる
         </button>
-        <span className="text-slate-500">保存した写真を使います（保存はしません・約130 Neurons）</span>
+        <span className="text-slate-500">保存した写真を使います（保存はしません・約150 Neurons）</span>
       </div>
 
       {sentPhoto === null && Object.keys(results).length === 0 && !studio.referencePhoto && (
@@ -92,12 +119,21 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
       )}
 
       {(sentPhoto || Object.keys(results).length > 0) && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <figure className="space-y-1">
             <div className="aspect-square overflow-hidden rounded-xl bg-slate-100">
               {sentPhoto && <img src={sentPhoto} alt="送った写真" className="h-full w-full object-cover" />}
             </div>
             <figcaption className="font-semibold">送った写真</figcaption>
+          </figure>
+          <figure className="space-y-1">
+            <div className="aspect-square overflow-hidden rounded-xl bg-slate-100">
+              {closeup && <img src={closeup} alt="顔のアップ" className="h-full w-full object-cover" />}
+            </div>
+            <figcaption>
+              <span className="font-semibold">顔のアップ</span>
+              <span className="block text-slate-500">F2 で一緒に渡す</span>
+            </figcaption>
           </figure>
           {VARIANTS.map((v) => {
             const r = results[v.key];

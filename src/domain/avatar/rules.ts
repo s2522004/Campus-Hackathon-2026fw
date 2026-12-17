@@ -25,10 +25,13 @@ export const AVATAR_IMAGE_STYLES: { value: AvatarImageStyle; label: string; desc
 export const DEFAULT_AVATAR_IMAGE_STYLE: AvatarImageStyle = "portrait";
 
 /**
- * 本番で使う画像の作り方。D1（3Dアニメ映画風・テンプレートなし）に決定（2026-12-16、チームで比較して決めた）。
+ * 本番で使う画像の作り方。F1（ツヤを抑えた3Dアニメ映画風＋似せる指示・テンプレートなし）。
+ *  - 2026-12-16 D1（3Dアニメ映画風）に決定
+ *  - 2026-12-17 「AI生成感を減らしたい」「もっと似せたい」で比べ直し、F1 に変更
  * 他の作り方は /avatar の開発用「作り方の比較」で試せる。
+ * 変えると、前の作り方で作った画像には「作り直し」の案内が出る（isAvatarImageOutdated）。
  */
-export const DEFAULT_AVATAR_PROMPT_VARIANT = "animated3d" as const;
+export const DEFAULT_AVATAR_PROMPT_VARIANT = "matteLikeness" as const;
 
 /** 今の作り方より前に作った画像か（作り直しをすすめる表示に使う） */
 export function isAvatarImageOutdated(image: { variant?: string }): boolean {

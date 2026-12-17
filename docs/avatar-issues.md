@@ -10,8 +10,9 @@ GitHub の issue に貼るための下書き。各 issue の「タイトル」�
   - 無料枠は1日 10,000 Neurons で、日本時間 9:00 にリセットされる。1人分（4段階）は約150 Neurons なので、1日約60人分作れる。
   - Gemini・OpenAI の画像生成は無料枠がなく有料。
 - **理想の姿の設定時に4段階分の画像をまとめて生成・保存**する。タスク完了・レベルアップ・進化のときは API を呼ばず、保存済みの画像を切り替えるだけにする。
-- **絵柄は「3Dアニメ映画風」**（D1）。チームで5通り以上を比べて決めた。
-  - 「本人と分かる」ことと「毎日見たい」ことの両方を満たすのがこの絵柄だった。
+- **絵柄は「ツヤを抑えた3Dアニメ映画風＋似せる指示」**（F1）。チームで何度も比べて決めた。
+  - 最初は「本人と分かる」と「毎日見たい」の両方を満たす「3Dアニメ映画風」（D1）にした。
+  - その後「AI生成感をなくしたい」「もっと似せたい」という意見で比べ直し、ツヤ・作り込みを抑えて顔のパーツを細かく指定する F1 にした（2026-12-17）。
   - 絵柄と背景は全員共通。
   - 服装とエフェクトは進化段階ごとに変わる。服はパーカー → スポーツジャケット → ブレザー → 金の縁取りジャケット。
   - 輪郭と顔のパーツは、カメラで撮った顔写真から取る。
@@ -25,7 +26,7 @@ GitHub の issue に貼るための下書き。各 issue の「タイトル」�
 |---|---|
 | Cloudflare Workers AI での画像生成（無料枠を使い切ったときの案内つき） | `src/lib/ai/avatarImage/providers.ts` |
 | カメラ撮影と、顔の自動切り抜き（顔の検出はブラウザ内で行う） | `src/components/avatar/CameraCapture.tsx` `src/lib/image/cropFace.ts` |
-| 3Dアニメ映画風での生成（段階2〜4は段階1の画像も手本にして同じ顔にする） | `src/lib/ai/avatarImage/prompt.ts` `src/lib/avatar/useAvatarGeneration.ts` |
+| ツヤを抑えた3Dアニメ映画風での生成（段階2〜4は段階1の画像も手本にして同じ顔にする） | `src/lib/ai/avatarImage/prompt.ts` `src/lib/avatar/useAvatarGeneration.ts` |
 | 見た目の調整（肌の色・髪の色・メガネを「写真に合わせる」か自分で選ぶ） | `src/components/avatar/IdealAvatarForm.tsx` |
 | 2.5D 表示（ホーム・アバター画面） | `src/components/avatar/AvatarStage25D.tsx` `src/components/avatar/MainAvatarView.tsx` |
 | レベルアップ・進化の効果音と、オン・オフボタン | `src/lib/sound/sfx.ts` `src/components/avatar/CelebrationSoundHost.tsx` |
@@ -298,7 +299,7 @@ GitHub の issue に貼るための下書き。各 issue の「タイトル」�
 ### 本文
 
 #### 背景
-絵柄を決めるために、いくつかの作り方を比べられるコードを残している（3Dアニメ映画風で暫定決定）。
+絵柄を決めるために、いくつかの作り方を比べられるコードを残している（F1「ツヤを抑えた3Dアニメ映画風＋似せる指示」で暫定決定）。
 - テンプレート方式（`public/avatar-templates/`、`scripts/generate-avatar-templates.mjs`）
 - 絵柄の比較ボタン（`src/components/avatar/AvatarVariantCompare.tsx`）と、プロンプトの比較用の作り方
 

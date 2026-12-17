@@ -455,8 +455,13 @@ function removeBackground(img: HTMLImageElement): HTMLCanvasElement {
     mask[idx] = 1;
     queue[tail++] = idx;
   };
-  for (let i = 0; i < size; i++) {
-    push(i, 0); push(i, size - 1); push(0, i); push(size - 1, i);
+  // 塗りつぶしの出発点も、背景色を測った所（上のふち・左右のふちの上半分）だけにする。
+  // 下のふちは服なので、出発点にすると白いシャツや明るい服が背景と間違われて透けてしまう。
+  // 体の横の背景（左右の下のほう）は、上からつながっているのでそのまま消える。
+  for (let i = 0; i < size; i++) push(i, 0);
+  for (let i = 0; i < size / 2; i++) {
+    push(0, i);
+    push(size - 1, i);
   }
   while (head < tail) {
     const idx = queue[head++];

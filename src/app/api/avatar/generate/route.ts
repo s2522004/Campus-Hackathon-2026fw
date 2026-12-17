@@ -34,6 +34,15 @@ export async function POST(request: Request) {
     }
 
     const photo = input.referenceImage ?? null;
+    // 渡す順番 = プロンプトの image 0, image 1, …（variant ごとに変わる）。顔のアップは最後に足す
+    const referenceImages = orderReferenceImages(input.variant, {
+      templateImage: input.templateImage ?? null,
+      photo,
+      baseImage: input.baseImage ?? null,
+    });
+    const closeupImageIndex =
+      photo && input.faceCloseup && input.variant !== "template-first" ? referenceImages.length : undefined;
+    if (closeupImageIndex !== undefined) referenceImages.push(input.faceCloseup!);
     const prompt = buildAvatarImagePrompt({
       stage,
       avatarConfig: input.avatarConfig,
@@ -43,16 +52,12 @@ export async function POST(request: Request) {
       hasPhoto: photo !== null,
       hasBaseImage: photo !== null && input.baseImage != null && input.variant !== "template-first",
       variant: input.variant,
+      closeupImageIndex,
     });
 
     const { imageDataUrl, provider } = await generateAvatarImage({
       prompt,
-      // 渡す順番 = プロンプトの image 0, image 1（variant ごとに変わる）
-      referenceImages: orderReferenceImages(input.variant, {
-        templateImage: input.templateImage ?? null,
-        photo,
-        baseImage: input.baseImage ?? null,
-      }),
+      referenceImages,
       stage,
       avatarConfig: input.avatarConfig,
     });

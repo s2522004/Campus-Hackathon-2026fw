@@ -24,13 +24,10 @@ export default function RootLayout({
           <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
             {children}
           </main>
-
-        </AccountGate>
-=======
+          {/* 進化演出と効果音は GoalProvider（AccountGate の中）が必要 */}
           <EvolutionCelebrationHost />
           <CelebrationSoundHost />
-        </GoalProvider>
-
+        </AccountGate>
       </body>
     </html>
   );
