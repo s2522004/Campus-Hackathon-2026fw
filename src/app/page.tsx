@@ -1,5 +1,7 @@
 "use client";
 
+import { GoalList } from "@/components/goals/GoalList";
+import { priorityRank } from "@/domain/goals/management";
 import { avatarDemo } from "@/lib/storage/localRepository";
 import { localDemo } from "@/lib/supabase/client";
 import React, { useMemo, useState } from "react";
@@ -13,7 +15,6 @@ import {
   Sparkles,
   Target,
   Trophy,
-  ChevronRight,
 } from "lucide-react";
 import { PROGRESSION_CONFIG } from "@/domain/progression/rules";
 import {
@@ -51,7 +52,7 @@ export default function HomePage() {
   const todaysTasks = useMemo(() => {
     return snapshot.tasks.filter((task) =>
       goalMap.get(task.goalId)?.status === "active" && isTaskForToday(task, snapshot.taskLogs)
-    );
+    ).sort((a,b) => priorityRank(goalMap.get(a.goalId)?.priority) - priorityRank(goalMap.get(b.goalId)?.priority));
   }, [goalMap, snapshot.tasks, snapshot.taskLogs]);
 
   const completedTodayCount = useMemo(() => {
@@ -236,7 +237,7 @@ export default function HomePage() {
                   href="/goals/new"
                   className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  AIで目標を立てる
+                  目標を立てる
                 </Link>
               </div>
             ) : (
@@ -328,61 +329,10 @@ export default function HomePage() {
               )}
             </div>
 
-            {snapshot.goals.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                登録されている目標はまだありません。右上の「AIで目標を作る」から追加できます。
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {snapshot.goals.map((goal) => {
-                  const goalTasks = snapshot.tasks.filter(
-                    (t) => t.goalId === goal.id && t.isActive
-                  );
-                  const doneCount = goalTasks.filter((t) =>
-                    isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
-                  ).length;
-                  const rate =
-                    goalTasks.length > 0
-                      ? Math.round((doneCount / goalTasks.length) * 100)
-                      : 0;
-
-                  return (
-                    <Link
-                      key={goal.id}
-                      href={`/goals/${goal.id}`}
-                      className="block rounded-2xl border border-slate-200 p-4 transition hover:border-indigo-300 hover:bg-slate-50/70"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-bold text-slate-900">{goal.title}</h3>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                      </div>
-                      {goal.description && (
-                        <p className="mt-1 line-clamp-1 text-xs text-slate-500">
-                          {goal.description}
-                        </p>
-                      )}
-                      {goal.status === "completed" ? (
-                        <span className="mt-3 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                          達成済み
-                        </span>
-                      ) : (
-                        <div className="mt-3 flex items-center gap-3">
-                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="h-full rounded-full bg-emerald-500 transition-all"
-                              style={{ width: `${rate}%` }}
-                            />
-                          </div>
-                          <span className="text-xs font-semibold text-slate-600">
-                            {doneCount}/{goalTasks.length} タスク ({rate}%)
-                          </span>
-                        </div>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
+            <GoalList />
+            <Link href="/goals" className="mt-4 block text-center text-sm font-semibold text-indigo-700">
+              目標を管理・アーカイブを確認
+            </Link>
           </div>
         </section>
       </div>

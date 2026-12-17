@@ -189,7 +189,9 @@ export function applyApprovedGoalPlan(
     category: GoalCategory;
     description: string;
     deadline: string | null;
-    answers: Record<string, string>;
+    priority?: Goal["priority"];
+    criterion?: string;
+    answers?: Record<string, string>;
     milestones: AiMilestoneDraft[];
     tasks: AiTaskDraft[];
   }
@@ -206,7 +208,9 @@ export function applyApprovedGoalPlan(
     description: params.description.trim(),
     deadline: params.deadline || null,
     status: "active",
-    aiContext: { answers: params.answers },
+    priority: params.priority ?? "normal",
+    criterion: params.criterion?.trim() || undefined,
+    aiContext: params.answers ? { answers: params.answers } : undefined,
     createdAt: now,
     updatedAt: now,
   };

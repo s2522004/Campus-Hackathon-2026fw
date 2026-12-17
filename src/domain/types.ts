@@ -12,7 +12,8 @@ export type GoalCategory =
   | "habit"
   | "other";
 
-export type GoalStatus = "active" | "completed" | "archived";
+export type GoalPriority = "high" | "normal" | "low";
+export type GoalStatus = "paused" | "active" | "completed" | "archived";
 
 export type TaskFrequencyType = "daily" | "weekly" | "once" | "deadline";
 
@@ -55,6 +56,10 @@ export interface Goal {
   description: string;
   deadline: string | null; // YYYY-MM-DD
   status: GoalStatus;
+  priority?: GoalPriority;
+  criterion?: string;
+  archivedFrom?: Exclude<GoalStatus, "archived">;
+  deletedAt?: string;
   aiContext?: {
     answers: Record<string, string>;
   };
@@ -67,6 +72,7 @@ export interface Milestone {
   goalId: string;
   title: string;
   targetDate: string | null;
+  criterion?: string;
   sortOrder: number;
   status: "pending" | "completed";
 }

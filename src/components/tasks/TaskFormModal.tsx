@@ -2,12 +2,14 @@
 
 import React, { useState } from "react";
 import { X } from "lucide-react";
-import type { Task, TaskDifficulty, TaskFrequencyType } from "@/domain/types";
+import type { Milestone, Task, TaskDifficulty, TaskFrequencyType } from "@/domain/types";
 import { resolveDefaultExp } from "@/domain/progression/rules";
 
 interface TaskFormModalProps {
+  milestones?: Milestone[];
   initialTask?: Task | null;
   onSubmit: (values: {
+    milestoneId: string | null;
     title: string;
     description: string;
     frequencyType: TaskFrequencyType;
@@ -19,10 +21,12 @@ interface TaskFormModalProps {
 }
 
 export function TaskFormModal({
+  milestones = [],
   initialTask,
   onSubmit,
   onClose,
 }: TaskFormModalProps) {
+  const [milestoneId, setMilestoneId] = useState(initialTask?.milestoneId ?? "");
   const [title, setTitle] = useState(initialTask?.title ?? "");
   const [description, setDescription] = useState(initialTask?.description ?? "");
   const [frequencyType, setFrequencyType] = useState<TaskFrequencyType>(
@@ -47,6 +51,7 @@ export function TaskFormModal({
     e.preventDefault();
     if (!title.trim()) return;
     onSubmit({
+      milestoneId: milestones.some(m => m.id === milestoneId) ? milestoneId : null,
       title: title.trim(),
       description: description.trim(),
       frequencyType,
@@ -59,7 +64,7 @@ export function TaskFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <h3 className="text-base font-bold text-slate-900">
             {initialTask ? "タスクを編集" : "タスクを追加"}
@@ -101,6 +106,14 @@ export function TaskFormModal({
             />
           </div>
 
+          {milestones.length > 0 && <label className="block text-xs font-semibold text-slate-600">
+            中間目標
+            <select value={milestoneId} onChange={e => setMilestoneId(e.target.value)}
+              className="mt-1 w-full rounded-lg border p-2 text-sm">
+              <option value="">指定しない</option>
+              {milestones.map(m => <option key={m.id} value={m.id}>{m.title}</option>)}
+            </select>
+          </label>}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">

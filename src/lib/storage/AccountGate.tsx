@@ -19,6 +19,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
   const revision = useRef(0);
   const [status, setStatus] = useState<"ready" | "saving" | "failed" | "conflict">("ready");
   const [message, setMessage] = useState("");
+  const saving = useRef(false);
   const pending = useRef<AppDataSnapshot | null>(null);
 
   useEffect(() => {
@@ -47,13 +48,21 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
 
   async function save(next: AppDataSnapshot) {
     pending.current = next;
+    if (saving.current) return;
+    saving.current = true;
     setStatus("saving");
     try {
-      revision.current = await saveAccount(next, revision.current);
-      pending.current = null;
+      // A goal update may also record a new avatar stage before the first write returns.
+      while (pending.current) {
+        const current: AppDataSnapshot = pending.current;
+        revision.current = await saveAccount(current, revision.current);
+        if (pending.current === current) pending.current = null;
+      }
       setStatus("ready");
     } catch (error) {
       setStatus(error instanceof Error && error.message === "conflict" ? "conflict" : "failed");
+    } finally {
+      saving.current = false;
     }
   }
 

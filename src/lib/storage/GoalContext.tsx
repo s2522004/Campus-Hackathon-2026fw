@@ -1,5 +1,6 @@
 "use client";
 
+import { changeMilestone, type MilestoneChange } from "@/domain/goals/management";
 import React, {
   createContext,
   useCallback,
@@ -9,12 +10,9 @@ import React, {
   useState,
 } from "react";
 import type {
-  AiMilestoneDraft,
-  AiTaskDraft,
   AppDataSnapshot,
   AvatarConfig,
   Goal,
-  GoalCategory,
   Task,
   TaskDifficulty,
   TaskFrequencyType,
@@ -50,6 +48,14 @@ export interface CelebrationEvent {
   toStageId?: string;
 }
 
+type GoalPlan = Parameters<typeof applyApprovedGoalPlan>[1];
+function canAssignTask(state: AppDataSnapshot, goalId: string, milestoneId?: string | null) {
+  return state.goals.some(g => g.id === goalId && g.status === "active") &&
+    (milestoneId == null || state.milestones.some(m => m.id === milestoneId && m.goalId === goalId));
+}
+
+type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status" | "priority" | "criterion" | "archivedFrom">>;
+
 interface GoalContextValue {
   snapshot: AppDataSnapshot;
   isHydrated: boolean;
@@ -66,18 +72,11 @@ interface GoalContextValue {
     displayName?: string;
     avatarConfig?: AvatarConfig;
   }) => void;
-  approveAiGoalPlan: (params: {
-    title: string;
-    category: GoalCategory;
-    description: string;
-    deadline: string | null;
-    answers: Record<string, string>;
-    milestones: AiMilestoneDraft[];
-    tasks: AiTaskDraft[];
-  }) => Goal;
+  saveGoalPlan: (params: GoalPlan) => Goal;
+  editMilestone: (goalId: string, change: MilestoneChange) => void;
   updateGoal: (
     goalId: string,
-    patch: Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status">>
+    patch: GoalPatch
   ) => void;
   deleteGoal: (goalId: string) => void;
   addTask: (params: {
@@ -97,6 +96,7 @@ interface GoalContextValue {
         Task,
         | "title"
         | "description"
+        | "milestoneId"
         | "frequencyType"
         | "dueDate"
         | "difficulty"
@@ -193,16 +193,13 @@ export function GoalProvider({ children, initial, onSave }: {
     [persist, snapshot]
   );
 
-  const approveAiGoalPlan = useCallback(
-    (params: {
-      title: string;
-      category: GoalCategory;
-      description: string;
-      deadline: string | null;
-      answers: Record<string, string>;
-      milestones: AiMilestoneDraft[];
-      tasks: AiTaskDraft[];
-    }) => {
+  const editMilestone = (goalId: string, change: MilestoneChange) => {
+    const next = changeMilestone(snapshot, goalId, change);
+    if (next !== snapshot) persist(next);
+  };
+
+  const saveGoalPlan = useCallback(
+    (params: GoalPlan) => {
       const { nextSnapshot, createdGoal } = applyApprovedGoalPlan(snapshot, params);
       persist(nextSnapshot);
       return createdGoal;
@@ -213,7 +210,7 @@ export function GoalProvider({ children, initial, onSave }: {
   const updateGoal = useCallback(
     (
       goalId: string,
-      patch: Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status">>
+      patch: GoalPatch
     ) => {
       const now = new Date().toISOString();
       const next: AppDataSnapshot = {
@@ -231,9 +228,8 @@ export function GoalProvider({ children, initial, onSave }: {
     (goalId: string) => {
       const next: AppDataSnapshot = {
         ...snapshot,
-        goals: snapshot.goals.filter((g) => g.id !== goalId),
-        milestones: snapshot.milestones.filter((m) => m.goalId !== goalId),
-        tasks: snapshot.tasks.filter((t) => t.goalId !== goalId),
+        goals: snapshot.goals.map(g => g.id === goalId
+          ? { ...g, status: "archived", deletedAt: new Date().toISOString() } : g),
       };
       persist(next);
     },
@@ -251,6 +247,7 @@ export function GoalProvider({ children, initial, onSave }: {
       difficulty: TaskDifficulty;
       expReward?: number;
     }) => {
+      if (!canAssignTask(snapshot, params.goalId, params.milestoneId)) return;
       const now = new Date().toISOString();
       const newTask: Task = {
         id: createId("task"),
@@ -284,6 +281,7 @@ export function GoalProvider({ children, initial, onSave }: {
           Task,
           | "title"
           | "description"
+          | "milestoneId"
           | "frequencyType"
           | "dueDate"
           | "difficulty"
@@ -292,6 +290,8 @@ export function GoalProvider({ children, initial, onSave }: {
         >
       >
     ) => {
+      const task = snapshot.tasks.find(t => t.id === taskId);
+      if (!task || !canAssignTask(snapshot, task.goalId, patch.milestoneId)) return;
       const now = new Date().toISOString();
       const next: AppDataSnapshot = {
         ...snapshot,
@@ -382,7 +382,8 @@ export function GoalProvider({ children, initial, onSave }: {
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
-    approveAiGoalPlan,
+    saveGoalPlan,
+    editMilestone,
     updateGoal,
     deleteGoal,
     addTask,

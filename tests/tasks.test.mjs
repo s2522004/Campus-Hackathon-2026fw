@@ -88,3 +88,55 @@ test("タスクと画像を分離移行し、新しい保存を優先する", as
   repo.resetSnapshot();
   assert.equal(storage.get(old), picture);
 });
+
+import { applyApprovedGoalPlan } from "../out/tests/lib/storage/localRepository.js";
+import { orderedGoals, changeMilestone } from "../out/tests/domain/goals/management.js";
+
+test("手動登録と旧目標の優先順、アーカイブと削除の分離", () => {
+  const state = createAvatarDemoSnapshot();
+  const { createdGoal: goal, nextSnapshot } = applyApprovedGoalPlan(state, {
+    title: " 発表 ", category: "other", description: "", deadline: null,
+    priority: "high", criterion: " 5分話す ", tasks: [], milestones: [],
+  });
+  assert.equal(goal.title, "発表");
+  assert.equal(goal.criterion, "5分話す");
+  assert.equal(goal.aiContext, undefined);
+  assert.equal(nextSnapshot.tasks.length, state.tasks.length);
+  assert.deepEqual(nextSnapshot.profile, state.profile);
+  const old = { status: "active" };
+  const low = { ...old, priority: "low" };
+  const archived = { status: "archived" };
+  const list = [low, old, archived, goal, { ...archived, deletedAt: "2026-12-17" }];
+  assert.deepEqual(orderedGoals(list), [goal, old, low]);
+  assert.deepEqual(orderedGoals(list, true), [archived]);
+});
+
+test("中間目標を変更・達成・削除してもタスクと履歴は残る", () => {
+  const state = createAvatarDemoSnapshot();
+  const task = state.tasks[0];
+  const id = "test-ms";
+  const save = { type: "save", id, title: "準備", targetDate: null };
+  const first = changeMilestone(state, task.goalId, save);
+  const edited = changeMilestone(first, task.goalId, { ...save, title: "練習" });
+  assert.equal(edited.milestones.find(m => m.id === id).title, "練習");
+  const done = changeMilestone(edited, task.goalId, { type: "toggle", id });
+  assert.equal(done.milestones.find(m => m.id === id).status, "completed");
+  const logged = toggle({ ...done, tasks: [{ ...task, milestoneId: id }] }, task.id).nextSnapshot;
+  assert.equal(logged.goals.find(g => g.id === task.goalId).status, "active");
+  const remove = { type: "remove", id };
+  assert.equal(changeMilestone(logged, "other", remove), logged);
+  const result = changeMilestone(logged, task.goalId, remove);
+  assert.deepEqual(result.milestones, state.milestones);
+  assert.deepEqual(result.tasks, [{ ...task, milestoneId: null }]);
+  assert.equal(result.taskLogs.length, 1);
+  assert.equal(result.taskLogs, logged.taskLogs);
+  assert.equal(result.expLogs, logged.expLogs);
+});
+
+test("停止・達成・保管中はタスクを完了できない", () => {
+  for (const status of ["paused", "completed", "archived"]) {
+    const state = createAvatarDemoSnapshot();
+    state.goals = state.goals.map(g => ({ ...g, status }));
+    assert.equal(toggle(state, state.tasks[0].id).nextSnapshot, state);
+  }
+});
