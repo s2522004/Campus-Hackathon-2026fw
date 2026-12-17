@@ -84,6 +84,7 @@ export default function GoalDetailPage() {
     );
   }
 
+  const isCompleted = goal.status === "completed";
   const completedCount = tasks.filter((t) =>
     isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
   ).length;
@@ -208,16 +209,34 @@ export default function GoalDetailPage() {
               </div>
             </div>
 
-            <div className="mt-5 flex items-center gap-3">
-              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${progressRate}%` }}
-                />
+            {isCompleted ? (
+              <p className="mt-5 text-sm font-bold text-emerald-700">達成済み</p>
+            ) : (
+              <div className="mt-5 flex items-center gap-3">
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${progressRate}%` }}
+                  />
+                </div>
+                <span className="text-xs font-bold text-slate-700">
+                  {completedCount}/{tasks.length} 達成 ({progressRate}%)
+                </span>
               </div>
-              <span className="text-xs font-bold text-slate-700">
-                {completedCount}/{tasks.length} 達成 ({progressRate}%)
-              </span>
+            )}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => updateGoal(goal.id, { status: isCompleted ? "active" : "completed" })}
+                className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              >
+                {isCompleted ? "目標を再開する" : "目標を達成済みにする"}
+              </button>
+              <p className="text-xs text-slate-500">
+                {isCompleted
+                  ? "再開するとタスクを編集・記録できます。"
+                  : "達成後は今日のタスクから外れます。記録とEXPは残ります。"}
+              </p>
             </div>
           </div>
         )}
@@ -246,7 +265,7 @@ export default function GoalDetailPage() {
       )}
 
       {/* タスク一覧＆CRUD */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <fieldset disabled={isCompleted} className="min-w-0 disabled:[&_button]:opacity-60 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900">登録タスク一覧</h2>
           <button
@@ -264,7 +283,7 @@ export default function GoalDetailPage() {
 
         {tasks.length === 0 ? (
           <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-            まだタスクがありません。「タスクを追加」から作成してください。
+            まだタスクがありません。
           </p>
         ) : (
           <ul className="space-y-2.5">
@@ -284,6 +303,7 @@ export default function GoalDetailPage() {
                 >
                   <button
                     type="button"
+                    aria-pressed={completed}
                     onClick={() => toggleTaskComplete(task.id)}
                     className="flex flex-1 items-start gap-3 text-left"
                   >
@@ -343,7 +363,7 @@ export default function GoalDetailPage() {
             })}
           </ul>
         )}
-      </section>
+      </fieldset>
 
       {isTaskModalOpen && (
         <TaskFormModal
