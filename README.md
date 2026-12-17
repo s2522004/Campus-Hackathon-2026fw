@@ -129,3 +129,46 @@ npm run dev
 - `account.ts` と `GoalContext.tsx` で目標・中間目標・タスク・履歴・アバターをまとめて保存します。データは1人1行の JSONB で、[RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) で本人に限定し、版番号で古い更新を検出します。毎回全履歴を送信するため、長期運用前に通信量の計測と履歴の分割を検討してください。
 - 計画作成画面から認証トークンを送信し、質問・計画生成 API で Supabase に照会します。本番では設定不足でもデモに切り替えません。
 - ESLint の対象から Next.js の生成物を除外しました。
+
+### 2026-12-17 タスク連携とアバター担当への引き継ぎ
+
+- `npm run dev:avatar` を追加。Google ログイン、Supabase、外部 AI が不要な開発専用モードです。既存の `.env.local` は変更不要です。AI はモック、保存先はこのブラウザの `goal_evolution_avatar_v1` です。本番ビルドではこのモードを有効にできません。
+- 単発・期限付きタスクを完了した当日は端末の現地日付で表示します。完了を取り消すと通知が消え、獲得時の EXP が差し引かれます。達成済み目標や無効なタスクへの加算を防止しました。
+- ホームと詳細画面の完了ボタンにチェック状態を追加しました。デモの初期化前に確認を表示します。
+- `npm test` で進化と取り消し、日付・週の切り替え、報酬変更後の取り消しと達成済み目標の動作を確認できます。
+
+## アバター担当の動作確認手順
+
+初回はリポジトリのルートで次を実行します。通常の開発サーバーと同じビルド先を使うため、切り替えるときは先に Ctrl+C で停止してください。
+
+```bash
+npm ci
+npm run dev:avatar
+```
+
+[アバター動作確認用ホーム](http://127.0.0.1:3100/) を開き、「今日のタスク」を上から順に押します。専用の9件は進化を短時間で確認するためのテスト用報酬です。
+
+| 完了数 | 合計 EXP | 期待する表示 |
+|---|---:|---|
+| 0 | 20 | Lv.1 ビギナー |
+| 1 | 35 | 通常の達成リアクション |
+| 2 | 65 | Lv.2 に上昇、見た目は同じ段階 |
+| 3 | 160 | Lv.3 チャレンジャー、肩装備 |
+| 5 | 700 | Lv.6 アチーバー、浮遊するオーブ |
+| 9 | 1980 | Lv.10 エボリューションマスター、王冠 |
+
+9件目を再度押すと 1660 EXP に戻り、王冠が外れます。再読み込みしても状態が残ります。翌日以降は完了した単発タスクがホームから消えるため、目標詳細から取り消せます。「初期データに戻す」は専用デモの見た目の設定もリセットします。
+
+### 連携箇所と担当範囲
+
+ホームの `src/app/page.tsx` が `useGoalStore()` から値を読み、`src/components/avatar/AvatarCanvas.tsx` に渡します。アバター側では EXP の計算・保存を行いません。
+
+| AvatarCanvas の props | 値 | 用途 |
+|---|---|---|
+| `avatarConfig` | `snapshot.profile.avatarConfig` | ユーザーが設定した外見 |
+| `stage` | `progress.currentStage` | `stage.id` と `stage.visualTraits` に合わせて装備や色を変更 |
+| `celebrationTrigger` | `celebration?.id ?? 0` | 正の値に変わったとき達成演出を再生。0 は通知なし |
+
+- タスク担当は `src/lib/storage/GoalContext.tsx`、`localRepository.ts`、`src/domain/progression/rules.ts` で完了・取り消し、EXP、進化条件を管理します。
+- アバター担当は `src/components/avatar/` 内の `AvatarCanvas.tsx`（描画と動作）、`avatarBuilder.ts`（形状と装備）、`AvatarCustomizerModal.tsx`（外見の設定）を中心に変更できます。
+- 演出を種類別に分ける場合は `useGoalStore().celebration?.type` を参照できます。優先順は `evolution`、`level_up`、`task_complete` です。現在の数値のトリガーだけでは種類を区別できません。
