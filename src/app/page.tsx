@@ -1,5 +1,8 @@
 "use client";
 
+import { canUndo } from "@/domain/tasks/records";
+import { GoalList } from "@/components/goals/GoalList";
+import { priorityRank } from "@/domain/goals/management";
 import { avatarDemo } from "@/lib/storage/localRepository";
 import { localDemo } from "@/lib/supabase/client";
 import React, { useMemo, useState } from "react";
@@ -13,12 +16,10 @@ import {
   Sparkles,
   Target,
   Trophy,
-  ChevronRight,
 } from "lucide-react";
 import { PROGRESSION_CONFIG } from "@/domain/progression/rules";
 import {
-  FREQUENCY_LABELS,
-  isTaskCompletedInCurrentPeriod,
+  scheduleLabel, slotProgress, formatLocalDate, overdue, plannedSlots,
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
@@ -37,7 +38,7 @@ export default function HomePage() {
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
-    toggleTaskComplete,
+    toggleTaskComplete, changeException,
     resetAllData,
   } = useGoalStore();
 
@@ -48,17 +49,16 @@ export default function HomePage() {
     return new Map(snapshot.goals.map((g) => [g.id, g]));
   }, [snapshot.goals]);
 
-  const todaysTasks = useMemo(() => {
-    return snapshot.tasks.filter((task) =>
-      goalMap.get(task.goalId)?.status === "active" && isTaskForToday(task, snapshot.taskLogs)
-    );
-  }, [goalMap, snapshot.tasks, snapshot.taskLogs]);
-
-  const completedTodayCount = useMemo(() => {
-    return todaysTasks.filter((t) =>
-      isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
-    ).length;
-  }, [todaysTasks, snapshot.taskLogs]);
+  const today = formatLocalDate();
+  const exceptions = snapshot.tasks.flatMap(task => (task.exceptions ?? [])
+    .filter(e => e.day === today && (task.kind === "habit" || goalMap.get(task.goalId ?? "")?.status === "active"))
+    .flatMap(e => plannedSlots(task).filter(slot => slot.key === e.key).map(slot => ({ task, slot, reason: e.reason }))));
+  const undoable = snapshot.taskLogs.filter(log => canUndo(log, new Date()) && snapshot.tasks.some(t => t.id === log.taskId));
+  const scheduled = snapshot.tasks.filter(task =>
+    (task.kind === "habit" || goalMap.get(task.goalId ?? "")?.status === "active") &&
+    isTaskForToday(task, snapshot.taskLogs)
+  ).sort((a,b) => priorityRank(goalMap.get(a.goalId ?? "")?.priority) - priorityRank(goalMap.get(b.goalId ?? "")?.priority));
+  const { slots: todaysTasks, done: completedTodayCount } = slotProgress(scheduled, snapshot.taskLogs);
 
   if (!isHydrated) {
     return (
@@ -223,6 +223,14 @@ export default function HomePage() {
               </Link>
             </div>
 
+            <Link href="/habits" className="mb-4 block rounded-xl bg-teal-50 p-3 text-sm font-semibold text-teal-800">日常習慣の登録・管理と達成履歴 →</Link>
+            {exceptions.length > 0 && <section className="mb-4 rounded-xl bg-slate-50 p-3 text-sm">
+              <h3 className="font-semibold">今日お休みする予定</h3>
+              {exceptions.map(({ task, slot, reason }) => <div className="mt-2 flex items-center justify-between gap-2" key={task.id + slot.key}>
+                <span>{reason === "rest" ? "休息" : "スキップ"} · {task.title} {slot.label}</span>
+                <button className="shrink-0 p-2 font-semibold text-indigo-700" onClick={() => changeException(task.id, slot.key, today, null)}>戻す</button>
+              </div>)}
+            </section>}
             {todaysTasks.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
                 <Sparkles className="mx-auto h-8 w-8 text-indigo-400" />
@@ -236,24 +244,20 @@ export default function HomePage() {
                   href="/goals/new"
                   className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  AIで目標を立てる
+                  目標を立てる
                 </Link>
               </div>
             ) : (
               <ul className="space-y-2.5">
-                {todaysTasks.map((task) => {
-                  const completed = isTaskCompletedInCurrentPeriod(
-                    task,
-                    snapshot.taskLogs
-                  );
-                  const parentGoal = goalMap.get(task.goalId);
+                {todaysTasks.map(({ task, slot, completed }) => {
+                  const parentGoal = goalMap.get(task.goalId ?? "");
 
                   return (
-                    <li key={task.id}>
+                    <li key={task.id + ":" + slot.key}>
                       <button
                         type="button"
                         aria-pressed={completed}
-                        onClick={() => toggleTaskComplete(task.id)}
+                        onClick={() => toggleTaskComplete(task.id, slot.key)}
                         className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
                           completed
                             ? "border-emerald-200 bg-emerald-50/70"
@@ -275,10 +279,11 @@ export default function HomePage() {
                               }`}
                             >
                               {task.title}
+                              {overdue(task, snapshot.taskLogs) && <span className="ml-2 text-xs text-amber-800">期限超過 · {task.dueDate}</span>}
                             </p>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
-                                {FREQUENCY_LABELS[task.frequencyType]}
+                                {task.kind === "habit" && "習慣 · "}{scheduleLabel(task)} {slot.label}
                               </span>
                               {parentGoal && (
                                 <span className="truncate max-w-[200px]">
@@ -296,15 +301,35 @@ export default function HomePage() {
                               : "bg-indigo-50 text-indigo-700"
                           }`}
                         >
-                          +{task.expReward} EXP
+                          +{snapshot.expLogs.find(l => l.sourceId === task.id && l.periodKey === slot.key && l.sourceType === "task_complete")?.expDelta ?? task.expReward} EXP
                         </span>
                       </button>
+                      {!completed && <div className="flex justify-end gap-3 px-2 text-xs text-slate-600">
+                        <button className="py-2" onClick={() => changeException(task.id, slot.key, today, "rest")}>今日は休息</button>
+                        <button className="py-2" onClick={() => changeException(task.id, slot.key, today, "skip")}>スキップ</button>
+                      </div>}
                     </li>
                   );
                 })}
               </ul>
             )}
           </div>
+
+          {undoable.length > 0 && <details className="rounded-2xl bg-white p-5">
+            <summary className="cursor-pointer font-semibold">今日の達成記録（{undoable.length}件）</summary>
+            {undoable.map(log => <div key={log.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
+              <span>{snapshot.tasks.find(t => t.id === log.taskId)?.title} {log.slotLabel}
+                {log.target && <strong>　{log.actual} {log.target.unit}</strong>}　+{log.expEarned} EXP</span>
+              <button className="shrink-0 p-2 text-indigo-700" onClick={() => toggleTaskComplete(log.taskId, log.periodKey)}>取り消す</button>
+            </div>)}
+          </details>}
+          {!!snapshot.missed?.length && <details className="rounded-2xl bg-white p-5">
+            <summary className="cursor-pointer font-semibold">過去の未達成記録（{snapshot.missed.length}件）</summary>
+            <p className="my-2 text-xs text-slate-600">今日の予定には持ち越しません。</p>
+            <ul className="max-h-64 overflow-auto text-sm">
+              {snapshot.missed.slice().reverse().map(m => <li className="py-1" key={m.taskId + ":" + m.key}>{m.day}　{m.title} {m.label}</li>)}
+            </ul>
+          </details>}
 
           {/* 目標一覧 */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -328,61 +353,10 @@ export default function HomePage() {
               )}
             </div>
 
-            {snapshot.goals.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                登録されている目標はまだありません。右上の「AIで目標を作る」から追加できます。
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {snapshot.goals.map((goal) => {
-                  const goalTasks = snapshot.tasks.filter(
-                    (t) => t.goalId === goal.id && t.isActive
-                  );
-                  const doneCount = goalTasks.filter((t) =>
-                    isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
-                  ).length;
-                  const rate =
-                    goalTasks.length > 0
-                      ? Math.round((doneCount / goalTasks.length) * 100)
-                      : 0;
-
-                  return (
-                    <Link
-                      key={goal.id}
-                      href={`/goals/${goal.id}`}
-                      className="block rounded-2xl border border-slate-200 p-4 transition hover:border-indigo-300 hover:bg-slate-50/70"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-bold text-slate-900">{goal.title}</h3>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                      </div>
-                      {goal.description && (
-                        <p className="mt-1 line-clamp-1 text-xs text-slate-500">
-                          {goal.description}
-                        </p>
-                      )}
-                      {goal.status === "completed" ? (
-                        <span className="mt-3 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                          達成済み
-                        </span>
-                      ) : (
-                        <div className="mt-3 flex items-center gap-3">
-                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="h-full rounded-full bg-emerald-500 transition-all"
-                              style={{ width: `${rate}%` }}
-                            />
-                          </div>
-                          <span className="text-xs font-semibold text-slate-600">
-                            {doneCount}/{goalTasks.length} タスク ({rate}%)
-                          </span>
-                        </div>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
+            <GoalList />
+            <Link href="/goals" className="mt-4 block text-center text-sm font-semibold text-indigo-700">
+              目標を管理・アーカイブを確認
+            </Link>
           </div>
         </section>
       </div>

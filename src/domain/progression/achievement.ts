@@ -12,13 +12,14 @@
  *  - 段階の境目は EvolutionStageDefinition.minAchievementRate（0 / 25 / 50 / 80%）
  *  - 一度進化した段階は下がらない（目標を追加して達成率が下がっても退化しない）
  */
+import { formatLocalDate, plannedSlots } from "../tasks/schedule";
 import type { AppDataSnapshot, Goal, Task, TaskLog } from "@/domain/types";
 import {
   ACHIEVEMENT_RULES,
   PROGRESSION_CONFIG,
   type EvolutionStageDefinition,
   type ProgressionConfig,
-} from "@/domain/progression/rules";
+} from "./rules";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -56,15 +57,62 @@ function countDays(startIso: string, endDate: string | null): number {
   return ACHIEVEMENT_RULES.defaultPeriodDays;
 }
 
+function excludedCount(task: Task, start: string, days: number) {
+  const from = Date.parse(start);
+  return (task.exceptions ?? []).filter(e => {
+    const offset = (Date.parse(e.day) - from) / DAY_MS;
+    const date = new Date(e.day + "T12:00:00");
+    if (offset < 0 || offset >= days) return false;
+    if (task.frequencyType === "weekly" && date.getDay() !== 0 && e.day !== task.schedule?.end) return false;
+    return plannedSlots(task, date).some(s => s.key === e.key);
+  }).length;
+}
+
 /** タスク1つの達成度（0〜1） */
 export function calculateTaskAchievement(task: Task, goal: Goal, taskLogs: TaskLog[]): number {
   const doneCount = new Set(taskLogs.filter((l) => l.taskId === task.id).map((l) => l.periodKey)).size;
   if (task.frequencyType === "once" || task.frequencyType === "deadline") {
     return doneCount > 0 ? 1 : 0;
   }
+  if (task.schedule) {
+    const start = new Date(task.schedule.start + "T12:00:00");
+    const end = task.schedule.end ?? goal.deadline;
+    if (!doneCount || !Number.isFinite(start.getTime())) return 0;
+    const period = end ? Math.floor((Date.parse(end) - Date.parse(task.schedule.start)) / DAY_MS) + 1 : ACHIEVEMENT_RULES.defaultPeriodDays;
+    if (!(period > 0)) return 0;
+    const rule = task.schedule;
+    let planned = period;
+    if (task.frequencyType === "weekly") {
+      const mondayOffset = (start.getDay() + 6) % 7;
+      planned = Math.ceil((period + mondayOffset) / 7) * (rule.weeklyCount ?? 1);
+    } else if (rule.weekdays) {
+      planned = rule.weekdays.reduce((sum, day) => {
+        const offset = (day - start.getDay() + 7) % 7;
+        return sum + Math.ceil((period - offset) / 7);
+      }, 0);
+    } else if (rule.interval) {
+      planned = Math.ceil(period / rule.interval);
+    } else if (rule.monthDay) {
+      planned = 0;
+      const last = new Date(start);
+      last.setDate(last.getDate() + period - 1);
+      const month = new Date(start);
+      month.setDate(1);
+      while (month <= last) {
+        const candidate = new Date(month);
+        candidate.setDate(rule.monthDay);
+        if (candidate.getDate() === rule.monthDay && candidate >= start && candidate <= last) planned++;
+        month.setMonth(month.getMonth() + 1);
+      }
+    }
+    planned *= rule.labels?.length ?? 1;
+    planned -= excludedCount(task, rule.start, period);
+    return planned > 0 ? Math.min(1, doneCount / planned) : 0;
+  }
   const days = countDays(goal.createdAt, goal.deadline);
   const planned = task.frequencyType === "daily" ? days : Math.max(1, Math.ceil(days / 7));
-  return Math.min(1, doneCount / planned);
+  const expected = planned - excludedCount(task, formatLocalDate(new Date(goal.createdAt)), days);
+  return expected > 0 ? Math.min(1, doneCount / expected) : 0;
 }
 
 /** 目標1つの達成率（0〜100）。計算に入れない目標は null */

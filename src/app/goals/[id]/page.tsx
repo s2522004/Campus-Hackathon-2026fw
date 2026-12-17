@@ -12,9 +12,12 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import type { Task } from "@/domain/types";
+import { GoalFields } from "@/components/goals/GoalFields";
+import { MilestoneList } from "@/components/goals/MilestoneList";
+import { priorities, statuses } from "@/domain/goals/management";
+import type { Task, GoalPriority } from "@/domain/types";
 import {
-  FREQUENCY_LABELS,
+  scheduleLabel, scheduledSlots, slotProgress, overdue,
   isTaskCompletedInCurrentPeriod,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
@@ -37,6 +40,8 @@ export default function GoalDetailPage() {
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [priority, setPriority] = useState<GoalPriority>("normal");
+  const [criterion, setCriterion] = useState("");
   const [editDeadline, setEditDeadline] = useState("");
 
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -56,7 +61,7 @@ export default function GoalDetailPage() {
   );
 
   const tasks = useMemo(
-    () => snapshot.tasks.filter((t) => t.goalId === params.id),
+    () => snapshot.tasks.filter((t) => t.goalId === params.id && !t.deletedAt),
     [params.id, snapshot.tasks]
   );
 
@@ -68,7 +73,7 @@ export default function GoalDetailPage() {
     );
   }
 
-  if (!goal) {
+  if (!goal || goal.deletedAt) {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center">
         <p className="text-base font-bold text-slate-800">
@@ -84,14 +89,14 @@ export default function GoalDetailPage() {
     );
   }
 
+  const active = goal.status === "active";
   const isCompleted = goal.status === "completed";
-  const completedCount = tasks.filter((t) =>
-    isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
-  ).length;
-  const progressRate =
-    tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+  const { done: completedCount, total } = slotProgress(tasks, snapshot.taskLogs);
+  const progressRate = total ? Math.round(100 * completedCount / total) : 0;
 
   const startEditGoal = () => {
+    setPriority(goal.priority ?? "normal");
+    setCriterion(goal.criterion ?? "");
     setEditTitle(goal.title);
     setEditDescription(goal.description);
     setEditDeadline(goal.deadline ?? "");
@@ -103,6 +108,7 @@ export default function GoalDetailPage() {
     if (!editTitle.trim()) return;
     updateGoal(goal.id, {
       title: editTitle.trim(),
+      priority, criterion: criterion.trim() || undefined,
       description: editDescription.trim(),
       deadline: editDeadline || null,
     });
@@ -110,7 +116,7 @@ export default function GoalDetailPage() {
   };
 
   const handleDeleteGoal = () => {
-    if (window.confirm("この目標と紐づくタスクを削除しますか？")) {
+    if (window.confirm("この目標とタスクを一覧から削除しますか？ 記録は保持されますが、画面からは復元できません。")) {
       deleteGoal(goal.id);
       router.push("/");
     }
@@ -146,6 +152,7 @@ export default function GoalDetailPage() {
               placeholder="目標のメモ"
               className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-indigo-500 focus:outline-none"
             />
+            <GoalFields priority={priority} criterion={criterion} onPriority={setPriority} onCriterion={setCriterion} />
             <div className="flex items-center gap-3">
               <label className="text-xs font-semibold text-slate-600">
                 期限:
@@ -177,7 +184,9 @@ export default function GoalDetailPage() {
           <div>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
+                <p className="mb-2 text-sm font-semibold text-indigo-700">{statuses[goal.status]} · 優先度 {priorities[goal.priority ?? "normal"]}</p>
                 <h1 className="text-2xl font-bold text-slate-900">{goal.title}</h1>
+                <p className="mt-2 break-words text-sm text-slate-700">達成条件：{goal.criterion || goal.title}</p>
                 {goal.description && (
                   <p className="mt-1.5 text-sm text-slate-600">{goal.description}</p>
                 )}
@@ -220,52 +229,45 @@ export default function GoalDetailPage() {
                   />
                 </div>
                 <span className="text-xs font-bold text-slate-700">
-                  {completedCount}/{tasks.length} 達成 ({progressRate}%)
+                  実施枠 {completedCount}/{total} ({progressRate}%)
                 </span>
               </div>
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => updateGoal(goal.id, { status: isCompleted ? "active" : "completed" })}
-                className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-              >
-                {isCompleted ? "目標を再開する" : "目標を達成済みにする"}
-              </button>
-              <p className="text-xs text-slate-500">
-                {isCompleted
-                  ? "再開するとタスクを編集・記録できます。"
-                  : "達成後は今日のタスクから外れます。記録とEXPは残ります。"}
+              {goal.status !== "archived" && goal.status !== "paused" && (
+                <button onClick={() => {
+                  if (isCompleted || window.confirm(`この目標の達成条件を満たしましたか？\n${goal.criterion || goal.title}`))
+                    updateGoal(goal.id, { status: isCompleted ? "active" : "completed" });
+                }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">
+                  {isCompleted ? "目標を再開する" : "目標を達成済みにする"}
+                </button>
+              )}
+              {(active || goal.status === "paused") && (
+                <button className="rounded-xl border px-3 py-2 text-sm" onClick={() =>
+                  updateGoal(goal.id, { status: active ? "paused" : "active" })}>
+                  {active ? "一時停止" : "再開する"}
+                </button>
+              )}
+              <button className="rounded-xl border px-3 py-2 text-sm" onClick={() => {
+                if (goal.status === "archived") {
+                  updateGoal(goal.id, { status: goal.archivedFrom ?? "active", archivedFrom: undefined });
+                } else {
+                  updateGoal(goal.id, { status: "archived", archivedFrom: goal.status });
+                  router.push("/goals");
+                }
+              }}>{goal.status === "archived" ? "アーカイブから戻す" : "アーカイブ"}</button>
+              <p className="w-full text-xs text-slate-500">
+                {active ? "達成・停止・アーカイブ後も記録とEXPは残ります。" : "進行中に戻すとタスクを編集・記録できます。"}
               </p>
             </div>
           </div>
         )}
       </section>
 
-      {/* 中間目標 */}
-      {milestones.length > 0 && (
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-3 text-base font-bold text-slate-900">
-            中間目標（マイルストーン）
-          </h2>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {milestones.map((ms, idx) => (
-              <div
-                key={ms.id}
-                className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm"
-              >
-                <span className="mr-2 font-bold text-indigo-600">
-                  Step {idx + 1}.
-                </span>
-                <span className="font-medium text-slate-800">{ms.title}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <MilestoneList key={goal.id + goal.status} items={milestones} goalId={goal.id} disabled={!active} />
 
       {/* タスク一覧＆CRUD */}
-      <fieldset disabled={isCompleted} className="min-w-0 disabled:[&_button]:opacity-60 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <fieldset disabled={!active} className="min-w-0 disabled:[&_button]:opacity-60 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900">登録タスク一覧</h2>
           <button
@@ -288,6 +290,7 @@ export default function GoalDetailPage() {
         ) : (
           <ul className="space-y-2.5">
             {tasks.map((task) => {
+              const slots = scheduledSlots(task);
               const completed = isTaskCompletedInCurrentPeriod(
                 task,
                 snapshot.taskLogs
@@ -304,7 +307,7 @@ export default function GoalDetailPage() {
                   <button
                     type="button"
                     aria-pressed={completed}
-                    onClick={() => toggleTaskComplete(task.id)}
+                    disabled={!active || slots.length !== 1} onClick={() => toggleTaskComplete(task.id, slots[0].key)}
                     className="flex flex-1 items-start gap-3 text-left"
                   >
                     {completed ? (
@@ -320,6 +323,9 @@ export default function GoalDetailPage() {
                       >
                         {task.title}
                       </p>
+                      {task.milestoneId && <p className="text-xs text-indigo-700">
+                        {milestones.find(m => m.id === task.milestoneId)?.title}
+                      </p>}
                       {task.description && (
                         <p className="mt-0.5 text-xs text-slate-500">
                           {task.description}
@@ -327,16 +333,23 @@ export default function GoalDetailPage() {
                       )}
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
-                          {FREQUENCY_LABELS[task.frequencyType]}
+                          {scheduleLabel(task)}
                         </span>
                         <span className="font-semibold text-indigo-600">
                           +{task.expReward} EXP
                         </span>
-                        {task.dueDate && <span>期限: {task.dueDate}</span>}
+                        {task.dueDate && <span>{overdue(task, snapshot.taskLogs) ? "期限超過" : "期限"} {task.dueDate}</span>}
                       </div>
                     </div>
                   </button>
 
+                  {!slots.length && <span className="text-xs text-slate-500">今日の予定なし</span>}
+                  {slots.length > 1 && <div className="flex max-w-[35%] flex-wrap gap-1">
+                    {slots.map(slot => <button key={slot.key} disabled={!active}
+                      aria-pressed={snapshot.taskLogs.some(l => l.taskId === task.id && l.periodKey === slot.key)}
+                      className="rounded-lg bg-slate-100 p-2 text-xs aria-pressed:bg-emerald-600 aria-pressed:text-white"
+                      onClick={() => toggleTaskComplete(task.id, slot.key)}>{slot.label}</button>)}
+                  </div>}
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -351,7 +364,7 @@ export default function GoalDetailPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteTask(task.id)}
+                      onClick={() => { if (window.confirm("タスクを削除しますか？ 過去の記録は残ります。")) deleteTask(task.id); }}
                       className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                       aria-label="タスクを削除"
                     >
@@ -367,6 +380,7 @@ export default function GoalDetailPage() {
 
       {isTaskModalOpen && (
         <TaskFormModal
+          milestones={milestones}
           initialTask={editingTask}
           onSubmit={(values) => {
             if (editingTask) {

@@ -1,0 +1,1 @@
+-- Superseded. Do not apply this draft. See ../migrations/202612170001_auth_foundation.sql

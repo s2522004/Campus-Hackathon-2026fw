@@ -75,12 +75,12 @@ export function AppHeader() {
 
           <Link
             href="/goals/new"
-            aria-label="AIで目標を作る"
+            aria-label="目標を作る"
             className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 sm:gap-1.5 sm:px-3.5"
           >
             <PlusCircle className="h-4 w-4" />
             <span className="sm:hidden">目標</span>
-            <span className="hidden sm:inline">AIで目標を作る</span>
+            <span className="hidden sm:inline">目標を作る</span>
           </Link>
         </nav>
       </div>

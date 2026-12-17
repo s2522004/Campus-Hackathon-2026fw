@@ -9,7 +9,8 @@ import type {
   Task,
   TaskLog,
 } from "@/domain/types";
-import { getCurrentPeriodKey } from "../../domain/tasks/schedule";
+import { available, canUndo, meetsTarget } from "../../domain/tasks/records";
+import { scheduledSlots } from "../../domain/tasks/schedule";
 
 export const avatarDemo = process.env.NODE_ENV === "development" &&
   process.env.NEXT_PUBLIC_AVATAR_DEMO === "1";
@@ -164,12 +165,14 @@ export function loadSnapshot(): AppDataSnapshot {
   }
 }
 
-export function saveSnapshot(snapshot: AppDataSnapshot): void {
-  if (typeof window === "undefined") return;
+export function saveSnapshot(snapshot: AppDataSnapshot): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    return true;
   } catch (err) {
     console.error("Failed to save snapshot to localStorage:", err);
+    return false;
   }
 }
 
@@ -189,7 +192,9 @@ export function applyApprovedGoalPlan(
     category: GoalCategory;
     description: string;
     deadline: string | null;
-    answers: Record<string, string>;
+    priority?: Goal["priority"];
+    criterion?: string;
+    answers?: Record<string, string>;
     milestones: AiMilestoneDraft[];
     tasks: AiTaskDraft[];
   }
@@ -206,7 +211,9 @@ export function applyApprovedGoalPlan(
     description: params.description.trim(),
     deadline: params.deadline || null,
     status: "active",
-    aiContext: { answers: params.answers },
+    priority: params.priority ?? "normal",
+    criterion: params.criterion?.trim() || undefined,
+    aiContext: params.answers ? { answers: params.answers } : undefined,
     createdAt: now,
     updatedAt: now,
   };
@@ -259,24 +266,32 @@ export function applyApprovedGoalPlan(
 export function toggleTaskCompletionInSnapshot(
   snapshot: AppDataSnapshot,
   taskId: string,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  slotKey?: string,
+  command?: { operationId: string; action: "complete" | "undo"; actual?: number; logId?: string }
 ): {
   nextSnapshot: AppDataSnapshot;
   completedNow: boolean;
   expDelta: number;
 } {
   const task = snapshot.tasks.find((t) => t.id === taskId);
-  if (!task?.isActive || !snapshot.goals.some(g => g.id === task.goalId && g.status === "active")) {
+  const slots = task ? scheduledSlots(task, referenceDate) : [];
+  const periodKey = slotKey ?? slots[0]?.key;
+  const unchanged = { nextSnapshot: snapshot, completedNow: false, expDelta: 0 };
+  if (!task || task.userId !== snapshot.profile.id ||
+      (command?.action !== "undo" && (!available(snapshot, task) || !slots.some(s => s.key === periodKey))) ||
+      (command && (!command.operationId || snapshot.expLogs.some(l => l.operationId === command.operationId)))) {
     return { nextSnapshot: snapshot, completedNow: false, expDelta: 0 };
   }
 
-  const periodKey = getCurrentPeriodKey(task.frequencyType, referenceDate);
   const existingLog = snapshot.taskLogs.find(
     (log) => log.taskId === task.id && log.periodKey === periodKey
   );
   const now = referenceDate.toISOString();
 
   if (existingLog) {
+    if (existingLog.userId !== snapshot.profile.id || !canUndo(existingLog, referenceDate) || (command &&
+        (command.action !== "undo" || command.logId !== existingLog.id))) return unchanged;
     // 誤タップ時などに完了を取り消せるようにする（EXPも戻す）
     const expDelta = -existingLog.expEarned;
     const nextSnapshot: AppDataSnapshot = {
@@ -292,6 +307,7 @@ export function toggleTaskCompletionInSnapshot(
           id: createId("exp"),
           userId: snapshot.profile.id,
           sourceType: "adjustment",
+          operationId: command?.operationId, periodKey,
           sourceId: task.id,
           expDelta,
           note: `タスク完了取り消し: ${task.title}`,
@@ -303,14 +319,21 @@ export function toggleTaskCompletionInSnapshot(
     return { nextSnapshot, completedNow: false, expDelta };
   }
 
-  const expEarned = task.expReward;
+  if (command?.action === "undo" || (task.target && !meetsTarget(task.target, command?.actual))) return unchanged;
+  const first = snapshot.expLogs.find(l => l.sourceId === task.id && l.periodKey === periodKey && l.sourceType === "task_complete");
+  const expEarned = first?.expDelta ?? task.expReward;
+  if (!Number.isSafeInteger(expEarned) || expEarned < 0) return unchanged;
   const newLog: TaskLog = {
     id: createId("log"),
     taskId: task.id,
     userId: snapshot.profile.id,
     periodKey,
+    slotLabel: slots.find(s => s.key === periodKey)?.label || undefined,
     expEarned,
     completedAt: now,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    target: task.target,
+    actual: command?.actual,
   };
 
   const nextSnapshot: AppDataSnapshot = {
@@ -326,6 +349,7 @@ export function toggleTaskCompletionInSnapshot(
         id: createId("exp"),
         userId: snapshot.profile.id,
         sourceType: "task_complete",
+        operationId: command?.operationId, periodKey,
         sourceId: task.id,
         expDelta: expEarned,
         note: `タスク達成: ${task.title}`,

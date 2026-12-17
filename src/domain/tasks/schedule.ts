@@ -40,16 +40,36 @@ export function getCurrentPeriodKey(
   }
 }
 
-/**
- * 指定タスクが現期間において完了済みかどうか判定する
- */
-export function isTaskCompletedInCurrentPeriod(
-  task: Task,
-  taskLogs: TaskLog[],
-  referenceDate: Date = new Date()
-): boolean {
-  const key = getCurrentPeriodKey(task.frequencyType, referenceDate);
-  return taskLogs.some((log) => log.taskId === task.id && log.periodKey === key);
+export function plannedSlots(task: Task, date = new Date()) {
+  if (!task.isActive || task.deletedAt) return [];
+  const day = formatLocalDate(date);
+  const rule = task.schedule;
+  const base = getCurrentPeriodKey(task.frequencyType, date);
+  if (!rule || base === "once") return [{ key: base, label: "" }];
+  if (day < rule.start || (rule.end && day > rule.end)) return [];
+  if (rule.weekdays && !rule.weekdays.includes(date.getDay())) return [];
+  if (rule.monthDay && date.getDate() !== rule.monthDay) return [];
+  if (rule.interval && ((Date.parse(day) - Date.parse(rule.start)) / 86400000) % rule.interval !== 0) return [];
+  const count = task.frequencyType === "weekly" ? rule.weeklyCount ?? 1 : rule.labels?.length ?? 1;
+  if (!Number.isInteger(count) || count < 1 || count > 24) return [];
+  return Array.from({ length: count }, (_, i) => ({
+    key: i ? base + "#" + (i + 1) : base,
+    label: rule.labels?.[i] ?? (count > 1 ? (i + 1) + "回目" : ""),
+  }));
+}
+
+export function scheduleLabel(task: Task) {
+  const r = task.schedule;
+  if (r?.weekdays) return r.weekdays.map(i => "日月火水木金土"[i]).join("・");
+  if (r?.monthDay) return "毎月" + r.monthDay + "日";
+  if (r?.interval) return r.interval + "日ごと";
+  if (r?.weeklyCount) return "週" + r.weeklyCount + "回";
+  return FREQUENCY_LABELS[task.frequencyType];
+}
+
+export function isTaskCompletedInCurrentPeriod(task: Task, logs: TaskLog[], date = new Date()) {
+  const slots = scheduledSlots(task, date);
+  return slots.length > 0 && slots.every(slot => logs.some(l => l.taskId === task.id && l.periodKey === slot.key));
 }
 
 /**
@@ -62,7 +82,7 @@ export function isTaskForToday(
   taskLogs: TaskLog[],
   referenceDate: Date = new Date()
 ): boolean {
-  if (!task.isActive) return false;
+  if (!scheduledSlots(task, referenceDate).length) return false;
   if (task.frequencyType === "daily" || task.frequencyType === "weekly") {
     return true;
   }
@@ -85,3 +105,20 @@ export const FREQUENCY_LABELS: Record<TaskFrequencyType, string> = {
   once: "単発",
   deadline: "期限付き",
 };
+
+export function slotProgress(tasks: Task[], logs: TaskLog[], date = new Date()) {
+  const slots = tasks.flatMap(task => scheduledSlots(task, date).map(slot => ({
+    task, slot, completed: logs.some(l => l.taskId === task.id && l.periodKey === slot.key),
+  })));
+  return { slots, total: slots.length, done: slots.filter(item => item.completed).length };
+}
+
+export function scheduledSlots(task: Task, date = new Date()) {
+  const today = formatLocalDate(date);
+  return plannedSlots(task, date).filter(s => !task.exceptions?.some(e => e.day === today && e.key === s.key));
+}
+
+export function overdue(task: Task, logs: TaskLog[], now = new Date()) {
+  return !!task.dueDate && ["once", "deadline"].includes(task.frequencyType) &&
+    task.dueDate < formatLocalDate(now) && !logs.some(l => l.taskId === task.id && l.periodKey === "once");
+}

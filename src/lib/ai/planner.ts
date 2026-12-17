@@ -1,3 +1,5 @@
+import { localDemo } from "../supabase/config";
+import { devEmailEnabled } from "../supabase/authPolicy";
 import type {
   AiFollowUpQuestion,
   AiProposedPlan,
@@ -41,7 +43,7 @@ async function callConfiguredLlm(prompt: string): Promise<{
   text: string;
   provider: "gemini" | "openai";
 } | null> {
-  if (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AVATAR_DEMO === "1") return null;
+  if (devEmailEnabled || localDemo) return null;
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
