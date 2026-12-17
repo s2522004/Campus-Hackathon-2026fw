@@ -18,8 +18,7 @@ import {
 } from "lucide-react";
 import { PROGRESSION_CONFIG } from "@/domain/progression/rules";
 import {
-  FREQUENCY_LABELS,
-  isTaskCompletedInCurrentPeriod,
+  scheduleLabel, slotProgress,
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
@@ -49,17 +48,11 @@ export default function HomePage() {
     return new Map(snapshot.goals.map((g) => [g.id, g]));
   }, [snapshot.goals]);
 
-  const todaysTasks = useMemo(() => {
-    return snapshot.tasks.filter((task) =>
-      goalMap.get(task.goalId)?.status === "active" && isTaskForToday(task, snapshot.taskLogs)
-    ).sort((a,b) => priorityRank(goalMap.get(a.goalId)?.priority) - priorityRank(goalMap.get(b.goalId)?.priority));
-  }, [goalMap, snapshot.tasks, snapshot.taskLogs]);
-
-  const completedTodayCount = useMemo(() => {
-    return todaysTasks.filter((t) =>
-      isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
-    ).length;
-  }, [todaysTasks, snapshot.taskLogs]);
+  const scheduled = snapshot.tasks.filter(task =>
+    (task.kind === "habit" || goalMap.get(task.goalId ?? "")?.status === "active") &&
+    isTaskForToday(task, snapshot.taskLogs)
+  ).sort((a,b) => priorityRank(goalMap.get(a.goalId ?? "")?.priority) - priorityRank(goalMap.get(b.goalId ?? "")?.priority));
+  const { slots: todaysTasks, done: completedTodayCount } = slotProgress(scheduled, snapshot.taskLogs);
 
   if (!isHydrated) {
     return (
@@ -224,6 +217,7 @@ export default function HomePage() {
               </Link>
             </div>
 
+            <Link href="/habits" className="mb-4 block rounded-xl bg-teal-50 p-3 text-sm font-semibold text-teal-800">日常習慣の登録・管理と達成履歴 →</Link>
             {todaysTasks.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
                 <Sparkles className="mx-auto h-8 w-8 text-indigo-400" />
@@ -242,19 +236,15 @@ export default function HomePage() {
               </div>
             ) : (
               <ul className="space-y-2.5">
-                {todaysTasks.map((task) => {
-                  const completed = isTaskCompletedInCurrentPeriod(
-                    task,
-                    snapshot.taskLogs
-                  );
-                  const parentGoal = goalMap.get(task.goalId);
+                {todaysTasks.map(({ task, slot, completed }) => {
+                  const parentGoal = goalMap.get(task.goalId ?? "");
 
                   return (
-                    <li key={task.id}>
+                    <li key={task.id + ":" + slot.key}>
                       <button
                         type="button"
                         aria-pressed={completed}
-                        onClick={() => toggleTaskComplete(task.id)}
+                        onClick={() => toggleTaskComplete(task.id, slot.key)}
                         className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
                           completed
                             ? "border-emerald-200 bg-emerald-50/70"
@@ -279,7 +269,7 @@ export default function HomePage() {
                             </p>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
-                                {FREQUENCY_LABELS[task.frequencyType]}
+                                {task.kind === "habit" && "習慣 · "}{scheduleLabel(task)} {slot.label}
                               </span>
                               {parentGoal && (
                                 <span className="truncate max-w-[200px]">

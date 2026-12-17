@@ -18,7 +18,7 @@ import {
   PROGRESSION_CONFIG,
   type EvolutionStageDefinition,
   type ProgressionConfig,
-} from "@/domain/progression/rules";
+} from "./rules";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -61,6 +61,40 @@ export function calculateTaskAchievement(task: Task, goal: Goal, taskLogs: TaskL
   const doneCount = new Set(taskLogs.filter((l) => l.taskId === task.id).map((l) => l.periodKey)).size;
   if (task.frequencyType === "once" || task.frequencyType === "deadline") {
     return doneCount > 0 ? 1 : 0;
+  }
+  if (task.schedule) {
+    const start = new Date(task.schedule.start + "T12:00:00");
+    const end = task.schedule.end ?? goal.deadline;
+    if (!doneCount || !Number.isFinite(start.getTime())) return 0;
+    const period = end ? Math.floor((Date.parse(end) - Date.parse(task.schedule.start)) / DAY_MS) + 1 : ACHIEVEMENT_RULES.defaultPeriodDays;
+    if (!(period > 0)) return 0;
+    const rule = task.schedule;
+    let planned = period;
+    if (task.frequencyType === "weekly") {
+      const mondayOffset = (start.getDay() + 6) % 7;
+      planned = Math.ceil((period + mondayOffset) / 7) * (rule.weeklyCount ?? 1);
+    } else if (rule.weekdays) {
+      planned = rule.weekdays.reduce((sum, day) => {
+        const offset = (day - start.getDay() + 7) % 7;
+        return sum + Math.ceil((period - offset) / 7);
+      }, 0);
+    } else if (rule.interval) {
+      planned = Math.ceil(period / rule.interval);
+    } else if (rule.monthDay) {
+      planned = 0;
+      const last = new Date(start);
+      last.setDate(last.getDate() + period - 1);
+      const month = new Date(start);
+      month.setDate(1);
+      while (month <= last) {
+        const candidate = new Date(month);
+        candidate.setDate(rule.monthDay);
+        if (candidate.getDate() === rule.monthDay && candidate >= start && candidate <= last) planned++;
+        month.setMonth(month.getMonth() + 1);
+      }
+    }
+    planned *= rule.labels?.length ?? 1;
+    return planned ? Math.min(1, doneCount / planned) : 0;
   }
   const days = countDays(goal.createdAt, goal.deadline);
   const planned = task.frequencyType === "daily" ? days : Math.max(1, Math.ceil(days / 7));

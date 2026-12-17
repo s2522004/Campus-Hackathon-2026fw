@@ -140,3 +140,83 @@ test("停止・達成・保管中はタスクを完了できない", () => {
     assert.equal(toggle(state, state.tasks[0].id).nextSnapshot, state);
   }
 });
+
+import { scheduledSlots, slotProgress } from "../out/tests/domain/tasks/schedule.js";
+
+function habitState(schedule, frequencyType = "daily") {
+  const state = createAvatarDemoSnapshot();
+  state.goals = [];
+  state.tasks = [{ ...state.tasks[0], kind: "habit", goalId: null, milestoneId: null,
+    frequencyType, schedule: { start: "2026-01-01", ...schedule } }];
+  return state;
+}
+
+test("指定日が存在しない月は予定を作らず、うるう年の2月29日には作る", () => {
+  const [task] = habitState({ monthDay: 31 }).tasks;
+  const count = day => scheduledSlots(task, new Date(day + "T12:00:00")).length;
+  assert.equal(count("2026-01-31"), 1);
+  assert.equal(count("2026-02-28"), 0);
+  assert.equal(count("2026-03-01"), 0);
+  assert.equal(count("2026-04-30"), 0);
+  task.schedule.monthDay = 29;
+  assert.equal(count("2028-02-29"), 1);
+});
+
+test("曜日・間隔・期間両端と停止を判定する", () => {
+  const [task] = habitState({ start: "2026-12-17", end: "2026-12-20", interval: 3 }).tasks;
+  const check = day => isTaskForToday(task, [], new Date(2026, 11, day));
+  assert.deepEqual([14,17,18,19,20,23].map(check), [false,true,false,false,true,false]);
+  task.schedule = { start: "2026-01-01", weekdays: [0,4] };
+  assert.deepEqual([17,18,20].map(check), [true,false,true]);
+  task.isActive = false;
+  assert.equal(check(17), false);
+});
+
+test("目標なしの習慣のみ許可し、朝夜を独立して記録する", () => {
+  let state = habitState({ labels: ["朝","夜"] });
+  const [task] = state.tasks;
+  const date = new Date(2026,11,17);
+  task.kind = "goal";
+  assert.equal(toggle(state,task.id,date).nextSnapshot, state);
+  task.kind = "habit";
+  const [am, pm] = scheduledSlots(task,date);
+  state = toggle(state,task.id,date,pm.key).nextSnapshot;
+  assert.equal(state.taskLogs[0].slotLabel,"夜");
+  assert.equal(slotProgress(state.tasks,state.taskLogs,date).done,1);
+  assert.equal(completed(task,state.taskLogs,date),false);
+  state = toggle(state,task.id,date,am.key).nextSnapshot;
+  assert.equal(completed(task,state.taskLogs,date),true);
+  assert.equal(completed(task,state.taskLogs,new Date(2026,11,18)),false);
+});
+
+test("週3枠は日曜まで共有、4枠目は拒否し月曜に更新", () => {
+  let state = habitState({ weeklyCount: 3 }, "weekly");
+  const [task] = state.tasks;
+  const day = d => new Date(2026,11,d);
+  const slots = scheduledSlots(task,day(17));
+  assert.equal(slots.length,3);
+  assert.deepEqual(slots,scheduledSlots(task,day(20)));
+  for (const slot of slots) state = toggle(state,task.id,day(17),slot.key).nextSnapshot;
+  assert.equal(toggle(state,task.id,day(20),slots[0].key + "#4").nextSnapshot,state);
+  assert.equal(state.taskLogs.length,3);
+  assert.equal(completed(task,state.taskLogs,day(20)),true);
+  assert.equal(completed(task,state.taskLogs,day(21)),false);
+});
+
+import { calculateTaskAchievement } from "../out/tests/domain/progression/achievement.js";
+
+test("目標の予定回数は存在しない月を除外し、時間帯・週の枠を数える", () => {
+  const state = createAvatarDemoSnapshot();
+  const task = state.tasks[0];
+  const rate = () => calculateTaskAchievement(task, state.goals[0], [{taskId:task.id,periodKey:"2026-01-31"}]);
+  task.frequencyType = "daily";
+  task.schedule = {start:"2026-01-01",end:"2026-03-31",monthDay:31};
+  assert.equal(rate(), 1/2);
+  task.schedule.labels = ["朝","夜"];
+  assert.equal(rate(), 1/4);
+  task.schedule = {start:"2026-01-01",end:"2026-01-05",weekdays:[4,1]};
+  assert.equal(rate(), 1/2);
+  task.frequencyType = "weekly";
+  task.schedule = {start:"2026-01-01",end:"2026-01-05",weeklyCount:3};
+  assert.equal(rate(), 1/6);
+});

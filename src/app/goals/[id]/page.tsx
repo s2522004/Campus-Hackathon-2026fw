@@ -17,7 +17,7 @@ import { MilestoneList } from "@/components/goals/MilestoneList";
 import { priorities, statuses } from "@/domain/goals/management";
 import type { Task, GoalPriority } from "@/domain/types";
 import {
-  FREQUENCY_LABELS,
+  scheduleLabel, scheduledSlots, slotProgress,
   isTaskCompletedInCurrentPeriod,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
@@ -61,7 +61,7 @@ export default function GoalDetailPage() {
   );
 
   const tasks = useMemo(
-    () => snapshot.tasks.filter((t) => t.goalId === params.id),
+    () => snapshot.tasks.filter((t) => t.goalId === params.id && !t.deletedAt),
     [params.id, snapshot.tasks]
   );
 
@@ -91,11 +91,8 @@ export default function GoalDetailPage() {
 
   const active = goal.status === "active";
   const isCompleted = goal.status === "completed";
-  const completedCount = tasks.filter((t) =>
-    isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)
-  ).length;
-  const progressRate =
-    tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+  const { done: completedCount, total } = slotProgress(tasks, snapshot.taskLogs);
+  const progressRate = total ? Math.round(100 * completedCount / total) : 0;
 
   const startEditGoal = () => {
     setPriority(goal.priority ?? "normal");
@@ -232,7 +229,7 @@ export default function GoalDetailPage() {
                   />
                 </div>
                 <span className="text-xs font-bold text-slate-700">
-                  タスク {completedCount}/{tasks.length} ({progressRate}%)
+                  実施枠 {completedCount}/{total} ({progressRate}%)
                 </span>
               </div>
             )}
@@ -293,6 +290,7 @@ export default function GoalDetailPage() {
         ) : (
           <ul className="space-y-2.5">
             {tasks.map((task) => {
+              const slots = scheduledSlots(task);
               const completed = isTaskCompletedInCurrentPeriod(
                 task,
                 snapshot.taskLogs
@@ -309,7 +307,7 @@ export default function GoalDetailPage() {
                   <button
                     type="button"
                     aria-pressed={completed}
-                    onClick={() => toggleTaskComplete(task.id)}
+                    disabled={!active || slots.length !== 1} onClick={() => toggleTaskComplete(task.id, slots[0].key)}
                     className="flex flex-1 items-start gap-3 text-left"
                   >
                     {completed ? (
@@ -335,7 +333,7 @@ export default function GoalDetailPage() {
                       )}
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
-                          {FREQUENCY_LABELS[task.frequencyType]}
+                          {scheduleLabel(task)}
                         </span>
                         <span className="font-semibold text-indigo-600">
                           +{task.expReward} EXP
@@ -345,6 +343,13 @@ export default function GoalDetailPage() {
                     </div>
                   </button>
 
+                  {!slots.length && <span className="text-xs text-slate-500">今日の予定なし</span>}
+                  {slots.length > 1 && <div className="flex max-w-[35%] flex-wrap gap-1">
+                    {slots.map(slot => <button key={slot.key} disabled={!active}
+                      aria-pressed={snapshot.taskLogs.some(l => l.taskId === task.id && l.periodKey === slot.key)}
+                      className="rounded-lg bg-slate-100 p-2 text-xs aria-pressed:bg-emerald-600 aria-pressed:text-white"
+                      onClick={() => toggleTaskComplete(task.id, slot.key)}>{slot.label}</button>)}
+                  </div>}
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -359,7 +364,7 @@ export default function GoalDetailPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteTask(task.id)}
+                      onClick={() => { if (window.confirm("タスクを削除しますか？ 過去の記録は残ります。")) deleteTask(task.id); }}
                       className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                       aria-label="タスクを削除"
                     >

@@ -9,7 +9,7 @@ import type {
   Task,
   TaskLog,
 } from "@/domain/types";
-import { getCurrentPeriodKey } from "../../domain/tasks/schedule";
+import { scheduledSlots } from "../../domain/tasks/schedule";
 
 export const avatarDemo = process.env.NODE_ENV === "development" &&
   process.env.NEXT_PUBLIC_AVATAR_DEMO === "1";
@@ -263,18 +263,22 @@ export function applyApprovedGoalPlan(
 export function toggleTaskCompletionInSnapshot(
   snapshot: AppDataSnapshot,
   taskId: string,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  slotKey?: string
 ): {
   nextSnapshot: AppDataSnapshot;
   completedNow: boolean;
   expDelta: number;
 } {
   const task = snapshot.tasks.find((t) => t.id === taskId);
-  if (!task?.isActive || !snapshot.goals.some(g => g.id === task.goalId && g.status === "active")) {
+  const slots = task ? scheduledSlots(task, referenceDate) : [];
+  const periodKey = slotKey ?? slots[0]?.key;
+  if (!task || !slots.some(s => s.key === periodKey) ||
+      (task.kind === "habit" ? task.goalId !== null || task.milestoneId !== null :
+        !snapshot.goals.some(g => g.id === task.goalId && g.status === "active"))) {
     return { nextSnapshot: snapshot, completedNow: false, expDelta: 0 };
   }
 
-  const periodKey = getCurrentPeriodKey(task.frequencyType, referenceDate);
   const existingLog = snapshot.taskLogs.find(
     (log) => log.taskId === task.id && log.periodKey === periodKey
   );
@@ -313,6 +317,7 @@ export function toggleTaskCompletionInSnapshot(
     taskId: task.id,
     userId: snapshot.profile.id,
     periodKey,
+    slotLabel: slots.find(s => s.key === periodKey)?.label || undefined,
     expEarned,
     completedAt: now,
   };

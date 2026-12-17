@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { orderedGoals, priorities, statuses } from "@/domain/goals/management";
-import { isTaskCompletedInCurrentPeriod } from "@/domain/tasks/schedule";
+import { slotProgress } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 
 export function GoalList({ archived = false }: { archived?: boolean }) {
@@ -16,8 +16,8 @@ export function GoalList({ archived = false }: { archived?: boolean }) {
   return <ul className="space-y-3">
     {goals.map(goal => {
       const tasks = snapshot.tasks.filter(t => t.goalId === goal.id && t.isActive);
-      const done = tasks.filter(t => isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)).length;
-      const rate = tasks.length ? Math.round(100 * done / tasks.length) : 0;
+      const { done, total } = slotProgress(tasks, snapshot.taskLogs);
+      const rate = total ? Math.round(100 * done / total) : 0;
       return <li key={goal.id}>
         <Link href={`/goals/${goal.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 hover:border-indigo-300">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
@@ -30,14 +30,14 @@ export function GoalList({ archived = false }: { archived?: boolean }) {
             <ChevronRight className="size-4 shrink-0 text-slate-400" />
           </div>
           {goal.description && <p className="mt-1 line-clamp-2 text-xs text-slate-600">{goal.description}</p>}
-          {goal.status === "active" && (tasks.length ? (
+          {goal.status === "active" && (total ? (
             <div className="mt-3 flex items-center gap-3">
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
                 <div className="h-full bg-emerald-500" style={{ width: rate + "%" }} />
               </div>
-              <span className="text-xs text-slate-600">タスク {done}/{tasks.length}（{rate}%）</span>
+              <span className="text-xs text-slate-600">実施枠 {done}/{total}（{rate}%）</span>
             </div>
-          ) : <p className="mt-2 text-sm text-indigo-700">タスクを追加する</p>)}
+          ) : <p className="mt-2 text-sm text-indigo-700">{tasks.length ? "今日の予定なし" : "タスクを追加する"}</p>)}
         </Link>
       </li>;
     })}

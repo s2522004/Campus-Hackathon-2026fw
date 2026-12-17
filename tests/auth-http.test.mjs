@@ -99,6 +99,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   assert.match(await (await visit("/login",200)).text(), /Googleでログイン/);
   await visit("/", "/login");
   await visit("/goals/new", "/login");
+  await visit("/habits", "/login");
   await visit("/api/avatar/generate", 401);
   await visit("/auth/callback?next=https://example.invalid", "/login?error=missing");
   await visit("/auth/callback?error=access_denied", "/login?error=cancelled");
@@ -115,11 +116,13 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await login("/onboarding");
   await visit("/onboarding",200);
   await visit("/","/onboarding");
+  await visit("/habits","/onboarding");
   await visit("/api/ai/plan",403);
   complete = true;
   await visit("/onboarding","/");
   await visit("/",200);
   await visit("/",200);
+  await visit("/habits",200);
   expireSoon = true;
   await login("/");
   await visit("/",200);

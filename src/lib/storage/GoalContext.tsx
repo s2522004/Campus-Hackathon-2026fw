@@ -80,7 +80,8 @@ interface GoalContextValue {
   ) => void;
   deleteGoal: (goalId: string) => void;
   addTask: (params: {
-    goalId: string;
+    goalId: string | null;
+    schedule?: Task["schedule"];
     milestoneId?: string | null;
     title: string;
     description?: string;
@@ -97,7 +98,7 @@ interface GoalContextValue {
         | "title"
         | "description"
         | "milestoneId"
-        | "frequencyType"
+        | "schedule" | "frequencyType"
         | "dueDate"
         | "difficulty"
         | "expReward"
@@ -106,7 +107,7 @@ interface GoalContextValue {
     >
   ) => void;
   deleteTask: (taskId: string) => void;
-  toggleTaskComplete: (taskId: string) => void;
+  toggleTaskComplete: (taskId: string, slotKey?: string) => void;
   resetAllData: () => void;
 }
 
@@ -238,7 +239,8 @@ export function GoalProvider({ children, initial, onSave }: {
 
   const addTask = useCallback(
     (params: {
-      goalId: string;
+      goalId: string | null;
+      schedule?: Task["schedule"];
       milestoneId?: string | null;
       title: string;
       description?: string;
@@ -247,11 +249,13 @@ export function GoalProvider({ children, initial, onSave }: {
       difficulty: TaskDifficulty;
       expReward?: number;
     }) => {
-      if (!canAssignTask(snapshot, params.goalId, params.milestoneId)) return;
+      if (params.goalId === null ? params.milestoneId : !canAssignTask(snapshot, params.goalId, params.milestoneId)) return;
       const now = new Date().toISOString();
       const newTask: Task = {
         id: createId("task"),
         goalId: params.goalId,
+        kind: params.goalId === null ? "habit" : "goal",
+        schedule: params.schedule,
         milestoneId: params.milestoneId ?? null,
         userId: snapshot.profile.id,
         title: params.title.trim(),
@@ -282,7 +286,7 @@ export function GoalProvider({ children, initial, onSave }: {
           | "title"
           | "description"
           | "milestoneId"
-          | "frequencyType"
+          | "schedule" | "frequencyType"
           | "dueDate"
           | "difficulty"
           | "expReward"
@@ -291,7 +295,7 @@ export function GoalProvider({ children, initial, onSave }: {
       >
     ) => {
       const task = snapshot.tasks.find(t => t.id === taskId);
-      if (!task || !canAssignTask(snapshot, task.goalId, patch.milestoneId)) return;
+      if (!task || (task.kind === "habit" ? patch.milestoneId : !task.goalId || !canAssignTask(snapshot, task.goalId, patch.milestoneId))) return;
       const now = new Date().toISOString();
       const next: AppDataSnapshot = {
         ...snapshot,
@@ -308,8 +312,7 @@ export function GoalProvider({ children, initial, onSave }: {
     (taskId: string) => {
       const next: AppDataSnapshot = {
         ...snapshot,
-        tasks: snapshot.tasks.filter((t) => t.id !== taskId),
-        taskLogs: snapshot.taskLogs.filter((l) => l.taskId !== taskId),
+        tasks: snapshot.tasks.map(t => t.id === taskId ? { ...t, isActive: false, deletedAt: new Date().toISOString() } : t),
       };
       persist(next);
     },
@@ -317,10 +320,10 @@ export function GoalProvider({ children, initial, onSave }: {
   );
 
   const toggleTaskComplete = useCallback(
-    (taskId: string) => {
+    (taskId: string, slotKey?: string) => {
       const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
       const prevStage = calculateEvolutionProgress(snapshot).currentStage;
-      const toggled = toggleTaskCompletionInSnapshot(snapshot, taskId);
+      const toggled = toggleTaskCompletionInSnapshot(snapshot, taskId, new Date(), slotKey);
       if (toggled.nextSnapshot === snapshot) return;
       const { completedNow, expDelta } = toggled;
       // 進化段階は達成率で決まる。到達した段階を記録して、完了を取り消しても下がらないようにする
@@ -373,6 +376,26 @@ export function GoalProvider({ children, initial, onSave }: {
     setSnapshot(fresh);
     setCelebration(null);
   }, [initial]);
+
+  // Refresh consumers on the local day boundary, including after waking a sleeping tab.
+  const [, setDay] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    let timer: number;
+    function refresh() {
+      window.clearTimeout(timer);
+      const now = new Date();
+      setDay(now.toDateString());
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      timer = window.setTimeout(refresh, midnight.getTime() - now.getTime() + 50);
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
   const value: GoalContextValue = {
     snapshot,

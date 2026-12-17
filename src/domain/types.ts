@@ -77,9 +77,22 @@ export interface Milestone {
   status: "pending" | "completed";
 }
 
+export interface RepeatSchedule {
+  start: string;
+  end?: string;
+  weekdays?: number[];
+  interval?: number;
+  monthDay?: number;
+  labels?: string[];
+  weeklyCount?: number;
+}
+
 export interface Task {
   id: string;
-  goalId: string;
+  kind?: "goal" | "habit";
+  goalId: string | null;
+  schedule?: RepeatSchedule;
+  deletedAt?: string;
   milestoneId: string | null;
   userId: string;
   title: string;
@@ -99,6 +112,7 @@ export interface TaskLog {
   userId: string;
   /** 日次なら YYYY-MM-DD, 週次なら YYYY-Www, 単発なら "once" */
   periodKey: string;
+  slotLabel?: string;
   expEarned: number;
   completedAt: string;
 }
