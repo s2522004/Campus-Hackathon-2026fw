@@ -40,7 +40,7 @@ export function getCurrentPeriodKey(
   }
 }
 
-export function scheduledSlots(task: Task, date = new Date()) {
+export function plannedSlots(task: Task, date = new Date()) {
   if (!task.isActive || task.deletedAt) return [];
   const day = formatLocalDate(date);
   const rule = task.schedule;
@@ -111,4 +111,14 @@ export function slotProgress(tasks: Task[], logs: TaskLog[], date = new Date()) 
     task, slot, completed: logs.some(l => l.taskId === task.id && l.periodKey === slot.key),
   })));
   return { slots, total: slots.length, done: slots.filter(item => item.completed).length };
+}
+
+export function scheduledSlots(task: Task, date = new Date()) {
+  const today = formatLocalDate(date);
+  return plannedSlots(task, date).filter(s => !task.exceptions?.some(e => e.day === today && e.key === s.key));
+}
+
+export function overdue(task: Task, logs: TaskLog[], now = new Date()) {
+  return !!task.dueDate && ["once", "deadline"].includes(task.frequencyType) &&
+    task.dueDate < formatLocalDate(now) && !logs.some(l => l.taskId === task.id && l.periodKey === "once");
 }

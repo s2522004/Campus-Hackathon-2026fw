@@ -17,7 +17,7 @@ import { MilestoneList } from "@/components/goals/MilestoneList";
 import { priorities, statuses } from "@/domain/goals/management";
 import type { Task, GoalPriority } from "@/domain/types";
 import {
-  scheduleLabel, scheduledSlots, slotProgress,
+  scheduleLabel, scheduledSlots, slotProgress, overdue,
   isTaskCompletedInCurrentPeriod,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
@@ -338,7 +338,7 @@ export default function GoalDetailPage() {
                         <span className="font-semibold text-indigo-600">
                           +{task.expReward} EXP
                         </span>
-                        {task.dueDate && <span>期限: {task.dueDate}</span>}
+                        {task.dueDate && <span>{overdue(task, snapshot.taskLogs) ? "期限超過" : "期限"} {task.dueDate}</span>}
                       </div>
                     </div>
                   </button>

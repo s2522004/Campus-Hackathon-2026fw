@@ -46,7 +46,9 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
-  async function save(next: AppDataSnapshot) {
+  const afterSave = useRef<(() => void) | undefined>(undefined);
+  async function save(next: AppDataSnapshot, committed?: () => void) {
+    if (committed) afterSave.current = committed;
     pending.current = next;
     if (saving.current) return;
     saving.current = true;
@@ -58,6 +60,9 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         revision.current = await saveAccount(current, revision.current);
         if (pending.current === current) pending.current = null;
       }
+      const notify = afterSave.current;
+      afterSave.current = undefined;
+      notify?.();
       setStatus("ready");
     } catch (error) {
       setStatus(error instanceof Error && error.message === "conflict" ? "conflict" : "failed");
@@ -83,7 +88,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         <LogoutButton disabled={status !== "ready"} />
       </div>
       {initial && <div inert={status !== "ready"}>
-        <GoalProvider initial={initial} onSave={save}>{children}</GoalProvider>
+        <GoalProvider initial={initial} onSave={save} saving={status !== "ready"}>{children}</GoalProvider>
       </div>}
     </>
   );

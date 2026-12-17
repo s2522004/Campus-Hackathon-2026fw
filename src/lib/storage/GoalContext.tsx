@@ -1,5 +1,8 @@
 "use client";
 
+import { CompletionDialog } from "@/components/tasks/CompletionDialog";
+import { canUndo, setException, settleDays } from "@/domain/tasks/records";
+import { formatLocalDate, scheduledSlots } from "@/domain/tasks/schedule";
 import { changeMilestone, type MilestoneChange } from "@/domain/goals/management";
 import React, {
   createContext,
@@ -81,7 +84,7 @@ interface GoalContextValue {
   deleteGoal: (goalId: string) => void;
   addTask: (params: {
     goalId: string | null;
-    schedule?: Task["schedule"];
+    schedule?: Task["schedule"]; target?: Task["target"];
     milestoneId?: string | null;
     title: string;
     description?: string;
@@ -98,7 +101,7 @@ interface GoalContextValue {
         | "title"
         | "description"
         | "milestoneId"
-        | "schedule" | "frequencyType"
+        | "target" | "schedule" | "frequencyType"
         | "dueDate"
         | "difficulty"
         | "expReward"
@@ -107,20 +110,24 @@ interface GoalContextValue {
     >
   ) => void;
   deleteTask: (taskId: string) => void;
-  toggleTaskComplete: (taskId: string, slotKey?: string) => void;
+  changeException: (taskId: string, key: string, day: string, reason: "rest" | "skip" | null) => void;
+  toggleTaskComplete: (taskId: string, slotKey: string) => void;
   resetAllData: () => void;
 }
 
 const GoalContext = createContext<GoalContextValue | null>(null);
 
-export function GoalProvider({ children, initial, onSave }: {
+export function GoalProvider({ children, initial, onSave, saving = false }: {
+  saving?: boolean;
   children: React.ReactNode;
   initial?: AppDataSnapshot;
-  onSave?: (next: AppDataSnapshot) => void;
+  onSave?: (next: AppDataSnapshot, committed?: () => void) => void;
 }) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
     createInitialSnapshot()
   );
+  const [day, setDay] = useState(() => formatLocalDate());
+  const [request, setRequest] = useState<{ task: Task; key: string; label: string; day: string; operationId: string; logId?: string }>();
   const [isHydrated, setIsHydrated] = useState(false);
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
 
@@ -153,7 +160,12 @@ export function GoalProvider({ children, initial, onSave }: {
    * 初めて記録するとき（既存データ）は演出なしで今の段階を記録するだけにする。
    */
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || saving) return;
+    const settled = settleDays(snapshot);
+    if (settled !== snapshot) {
+      persist(settled);
+      return;
+    }
     const recorded = snapshot.profile.highestStageId;
     if (recorded === evolution.currentStage.id) return;
     persist({
@@ -171,7 +183,7 @@ export function GoalProvider({ children, initial, onSave }: {
         toStageId: evolution.currentStage.id,
       });
     }
-  }, [isHydrated, snapshot, evolution, persist]);
+  }, [isHydrated, snapshot, evolution, persist, day, saving]);
 
   const dismissCelebration = useCallback(() => {
     setCelebration(null);
@@ -240,7 +252,7 @@ export function GoalProvider({ children, initial, onSave }: {
   const addTask = useCallback(
     (params: {
       goalId: string | null;
-      schedule?: Task["schedule"];
+      schedule?: Task["schedule"]; target?: Task["target"];
       milestoneId?: string | null;
       title: string;
       description?: string;
@@ -256,6 +268,7 @@ export function GoalProvider({ children, initial, onSave }: {
         goalId: params.goalId,
         kind: params.goalId === null ? "habit" : "goal",
         schedule: params.schedule,
+        target: params.target,
         milestoneId: params.milestoneId ?? null,
         userId: snapshot.profile.id,
         title: params.title.trim(),
@@ -286,7 +299,7 @@ export function GoalProvider({ children, initial, onSave }: {
           | "title"
           | "description"
           | "milestoneId"
-          | "schedule" | "frequencyType"
+          | "target" | "schedule" | "frequencyType"
           | "dueDate"
           | "difficulty"
           | "expReward"
@@ -319,21 +332,46 @@ export function GoalProvider({ children, initial, onSave }: {
     [persist, snapshot]
   );
 
-  const toggleTaskComplete = useCallback(
-    (taskId: string, slotKey?: string) => {
-      const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
-      const prevStage = calculateEvolutionProgress(snapshot).currentStage;
-      const toggled = toggleTaskCompletionInSnapshot(snapshot, taskId, new Date(), slotKey);
-      if (toggled.nextSnapshot === snapshot) return;
-      const { completedNow, expDelta } = toggled;
-      // 進化段階は達成率で決まる。到達した段階を記録して、完了を取り消しても下がらないようにする
-      const nextStage = calculateEvolutionProgress(toggled.nextSnapshot).currentStage;
-      const nextSnapshot: AppDataSnapshot = {
-        ...toggled.nextSnapshot,
-        profile: { ...toggled.nextSnapshot.profile, highestStageId: nextStage.id },
-      };
+  function changeException(id: string, key: string, date: string, reason: "rest" | "skip" | null) {
+    const next = setException(snapshot, id, key, date, reason);
+    if (next !== snapshot) persist(next);
+  }
 
-      persist(nextSnapshot);
+  function toggleTaskComplete(taskId: string, key: string) {
+    const task = snapshot.tasks.find(t => t.id === taskId);
+    const slot = task && scheduledSlots(task).find(s => s.key === key);
+    if (!task) return;
+    const log = snapshot.taskLogs.find(l => l.taskId === taskId && l.periodKey === key);
+    if (!log && !slot) return;
+    if (log && !canUndo(log, new Date())) {
+      window.alert("完了の取り消しは記録した当日中のみ可能です。");
+      return;
+    }
+    setRequest({ task, key, label: log?.slotLabel ?? slot?.label ?? "", logId: log?.id, day: formatLocalDate(), operationId: createId("op") });
+  }
+
+  function confirmTask(actual?: number) {
+    setRequest(undefined);
+    if (!request || request.day !== formatLocalDate()) {
+      window.alert("日付が変わりました。今日の予定を確認してください。");
+      return;
+    }
+    const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
+    const prevStage = calculateEvolutionProgress(snapshot).currentStage;
+    const toggled = toggleTaskCompletionInSnapshot(snapshot, request.task.id, new Date(), request.key, {
+      action: request.logId ? "undo" : "complete", operationId: request.operationId, logId: request.logId, actual,
+    });
+    if (toggled.nextSnapshot === snapshot) return;
+    const { completedNow, expDelta } = toggled;
+    // 進化段階は達成率で決まる。到達した段階を記録して、完了を取り消しても下がらないようにする
+    const nextStage = calculateEvolutionProgress(toggled.nextSnapshot).currentStage;
+    const nextSnapshot: AppDataSnapshot = {
+      ...toggled.nextSnapshot,
+      profile: { ...toggled.nextSnapshot.profile, highestStageId: nextStage.id },
+    };
+
+    const committed = () => {
+      setSnapshot(nextSnapshot);
       if (!completedNow) setCelebration(null);
 
       if (completedNow) {
@@ -366,9 +404,11 @@ export function GoalProvider({ children, initial, onSave }: {
           });
         }
       }
-    },
-    [persist, snapshot]
-  );
+    };
+    if (onSave) onSave(nextSnapshot, committed);
+    else if (saveSnapshot(nextSnapshot)) committed();
+    else window.alert("保存できませんでした。端末の空き容量を確認してください。");
+  }
 
   const resetAllData = useCallback(() => {
     if (initial) return;
@@ -378,13 +418,13 @@ export function GoalProvider({ children, initial, onSave }: {
   }, [initial]);
 
   // Refresh consumers on the local day boundary, including after waking a sleeping tab.
-  const [, setDay] = useState(() => new Date().toDateString());
+
   useEffect(() => {
     let timer: number;
     function refresh() {
       window.clearTimeout(timer);
       const now = new Date();
-      setDay(now.toDateString());
+      setDay(formatLocalDate(now));
       const midnight = new Date(now);
       midnight.setHours(24, 0, 0, 0);
       timer = window.setTimeout(refresh, midnight.getTime() - now.getTime() + 50);
@@ -412,11 +452,16 @@ export function GoalProvider({ children, initial, onSave }: {
     addTask,
     updateTask,
     deleteTask,
+    changeException,
     toggleTaskComplete,
     resetAllData,
   };
 
-  return <GoalContext.Provider value={value}>{children}</GoalContext.Provider>;
+  return <GoalContext.Provider value={value}>{children}
+    {request && <CompletionDialog task={request.task} label={request.label}
+      log={snapshot.taskLogs.find(l => l.id === request.logId)}
+      onCancel={() => setRequest(undefined)} onConfirm={confirmTask}/>}
+  </GoalContext.Provider>;
 }
 
 export function useGoalStore(): GoalContextValue {

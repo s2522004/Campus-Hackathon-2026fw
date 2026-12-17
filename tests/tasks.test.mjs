@@ -220,3 +220,118 @@ test("目標の予定回数は存在しない月を除外し、時間帯・週�
   task.schedule = {start:"2026-01-01",end:"2026-01-05",weeklyCount:3};
   assert.equal(rate(), 1/6);
 });
+
+import { canUndo, meetsTarget, setException, settleDays } from "../out/tests/domain/tasks/records.js";
+import { overdue } from "../out/tests/domain/tasks/schedule.js";
+
+test("数値条件を満たす実績だけ保存し、不正値や未入力に報酬を出さない", () => {
+  const state = habitState({});
+  const [task] = state.tasks;
+  const date = new Date("2026-12-17T15:00:00+09:00");
+  task.target = { value: 20, operator: ">=", unit: "分" };
+  const record = actual => toggle(state, task.id, date, undefined, { operationId: "a", action: "complete", actual }).nextSnapshot;
+  for (const value of [19, undefined, null, "", NaN, Infinity, 1e100]) assert.equal(record(value), state);
+  const next = record(20);
+  assert.equal(next.taskLogs[0].actual,20);
+  assert.deepEqual(next.taskLogs[0].target,task.target);
+  assert.equal(meetsTarget({...task.target, operator:"<="}, 21),false);
+  assert.equal(meetsTarget({...task.target, operator:"="}, 20),true);
+  assert.equal(meetsTarget({...task.target, operator:"="}, 19),false);
+});
+
+test("完了の再送・二重取消を拒否し、再完了も初回と同額", () => {
+  const initial = habitState({});
+  const [task] = initial.tasks;
+  const at = new Date(2026,11,17);
+  const complete = { action:"complete", operationId:"one" };
+  const apply = (s, op) => toggle(s,task.id,at,undefined,op).nextSnapshot;
+  const done = apply(initial,complete);
+  assert.equal(apply(done,complete),done);
+  assert.equal(apply(done,{...complete,operationId:"two"}),done);
+  const undo = {action:"undo",operationId:"three",logId:done.taskLogs[0].id};
+  const reversed = apply(done,undo);
+  assert.equal(reversed.profile.totalExp,initial.profile.totalExp);
+  assert.equal(apply(reversed,undo),reversed);
+  assert.equal(apply(reversed,complete),reversed);
+  const edited = {...reversed,tasks:[{...task,expReward:500}]};
+  const again = apply(edited,{...complete,operationId:"four"});
+  assert.equal(again.profile.totalExp,done.profile.totalExp);
+  assert.equal(apply(again,{...undo,operationId:"five"}),again);
+});
+
+test("週・単発とも完了時の現地日付が変わったら取り消せない", () => {
+  for (const freq of ["once","weekly"]) {
+    const state = habitState({},freq);
+    const [task] = state.tasks;
+    const done = toggle(state,task.id,new Date("2026-12-17T23:59:00+09:00")).nextSnapshot;
+    const midnight = new Date("2026-12-18T00:00:00+09:00");
+    assert.equal(toggle(done,task.id,midnight).nextSnapshot,done);
+    assert.ok(canUndo({...done.taskLogs[0],timeZone:"America/New_York"},midnight));
+    assert.equal(canUndo({...done.taskLogs[0],timeZone:"invalid"},midnight),false);
+  }
+});
+
+test("当日のみ休息・スキップを戻せる。完了済みは除外不可、未達成は一度だけ確定", () => {
+  const at = new Date(2026,11,17);
+  const next = new Date(2026,11,18);
+  const state = settleDays(habitState({labels:["朝","昼","夕","夜"]}),at);
+  const [task] = state.tasks;
+  task.createdAt = at.toISOString();
+  const [a,b,c] = scheduledSlots(task,at);
+  const day = "2026-12-17";
+  const rested = setException(state,task.id,a.key,day,"rest",at);
+  assert.equal(scheduledSlots(rested.tasks[0],at).length,3);
+  assert.equal(scheduledSlots(setException(rested,task.id,a.key,day,null,at).tasks[0],at).length,4);
+  assert.equal(setException(rested,task.id,a.key,day,null,next),rested);
+  assert.equal(toggle(rested,task.id,at,a.key).nextSnapshot,rested);
+  const skipped = setException(rested,task.id,b.key,day,"skip",at);
+  const done = toggle(skipped,task.id,at,c.key).nextSnapshot;
+  assert.equal(setException(done,task.id,c.key,day,"rest",at),done);
+  const settled = settleDays(done,next);
+  assert.deepEqual(settled.missed.map(m=>m.label),["夜"]);
+  assert.equal(settleDays(settled,next),settled);
+  assert.equal(scheduledSlots(task,next).length,4);
+});
+
+test("週の未実施分は週末に確定し、期限超過の単発は後から達成できる", () => {
+  const sun = new Date(2026,11,20);
+  const mon = new Date(2026,11,21);
+  const weekly = settleDays(habitState({weeklyCount:3},"weekly"),sun);
+  const [task] = weekly.tasks;
+  task.createdAt = sun.toISOString();
+  const done = toggle(weekly,task.id,sun).nextSnapshot;
+  assert.equal(settleDays(done,mon).missed.length,2);
+  const once = settleDays(habitState({},"deadline"),sun);
+  const [one] = once.tasks;
+  one.dueDate = "2026-12-20";
+  assert.equal(overdue(one,[],sun),false);
+  assert.ok(overdue(one,[],mon));
+  assert.equal(settleDays(once,mon).missed.length,0);
+  assert.equal(overdue(one,toggle(once,one.id,mon).nextSnapshot.taskLogs,mon),false);
+});
+
+test("予定変更で非表示になった記録も本人が当日中に指定して取り消せる", () => {
+  const state = habitState({});
+  const at = new Date(2026,11,17);
+  const id = state.tasks[0].id;
+  const done = toggle(state,id,at).nextSnapshot;
+  const log = done.taskLogs[0];
+  done.tasks[0].isActive = false;
+  const undo = {action:"undo", operationId:"correction",logId:log.id};
+  assert.equal(toggle(done,id,at,log.periodKey,{...undo,logId:"wrong"}).nextSnapshot,done);
+  assert.equal(toggle(done,id,at,log.periodKey,undo).nextSnapshot.profile.totalExp,state.profile.totalExp);
+});
+
+test("休息は予定回数から除外し、当日戻すと元に戻る", () => {
+  const state = createAvatarDemoSnapshot();
+  const task = state.tasks[0];
+  task.frequencyType = "daily";
+  task.schedule = { start:"2026-12-17",end:"2026-12-18" };
+  const day = "2026-12-18";
+  const date = new Date(day + "T12:00:00");
+  const logs = [{taskId:task.id,periodKey:"2026-12-17"}];
+  const rate = s => calculateTaskAchievement(s.tasks[0],state.goals[0],logs);
+  const rested = setException(state,task.id,day,day,"rest",date);
+  assert.equal(rate(rested),1);
+  assert.equal(rate(setException(rested,task.id,day,day,null,date)),0.5);
+});

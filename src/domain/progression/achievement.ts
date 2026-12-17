@@ -12,6 +12,7 @@
  *  - 段階の境目は EvolutionStageDefinition.minAchievementRate（0 / 25 / 50 / 80%）
  *  - 一度進化した段階は下がらない（目標を追加して達成率が下がっても退化しない）
  */
+import { formatLocalDate, plannedSlots } from "../tasks/schedule";
 import type { AppDataSnapshot, Goal, Task, TaskLog } from "@/domain/types";
 import {
   ACHIEVEMENT_RULES,
@@ -56,6 +57,17 @@ function countDays(startIso: string, endDate: string | null): number {
   return ACHIEVEMENT_RULES.defaultPeriodDays;
 }
 
+function excludedCount(task: Task, start: string, days: number) {
+  const from = Date.parse(start);
+  return (task.exceptions ?? []).filter(e => {
+    const offset = (Date.parse(e.day) - from) / DAY_MS;
+    const date = new Date(e.day + "T12:00:00");
+    if (offset < 0 || offset >= days) return false;
+    if (task.frequencyType === "weekly" && date.getDay() !== 0 && e.day !== task.schedule?.end) return false;
+    return plannedSlots(task, date).some(s => s.key === e.key);
+  }).length;
+}
+
 /** タスク1つの達成度（0〜1） */
 export function calculateTaskAchievement(task: Task, goal: Goal, taskLogs: TaskLog[]): number {
   const doneCount = new Set(taskLogs.filter((l) => l.taskId === task.id).map((l) => l.periodKey)).size;
@@ -94,11 +106,13 @@ export function calculateTaskAchievement(task: Task, goal: Goal, taskLogs: TaskL
       }
     }
     planned *= rule.labels?.length ?? 1;
-    return planned ? Math.min(1, doneCount / planned) : 0;
+    planned -= excludedCount(task, rule.start, period);
+    return planned > 0 ? Math.min(1, doneCount / planned) : 0;
   }
   const days = countDays(goal.createdAt, goal.deadline);
   const planned = task.frequencyType === "daily" ? days : Math.max(1, Math.ceil(days / 7));
-  return Math.min(1, doneCount / planned);
+  const expected = planned - excludedCount(task, formatLocalDate(new Date(goal.createdAt)), days);
+  return expected > 0 ? Math.min(1, doneCount / expected) : 0;
 }
 
 /** 目標1つの達成率（0〜100）。計算に入れない目標は null */

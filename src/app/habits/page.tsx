@@ -5,7 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
-import { formatLocalDate, isTaskForToday, scheduledSlots, scheduleLabel } from "@/domain/tasks/schedule";
+import { formatLocalDate, overdue, isTaskForToday, scheduledSlots, scheduleLabel } from "@/domain/tasks/schedule";
 import type { Task } from "@/domain/types";
 
 export default function HabitsPage() {
@@ -31,7 +31,7 @@ export default function HabitsPage() {
     {history ? <ul className="divide-y divide-slate-100 rounded-2xl bg-white p-4">
       {!logs.length && <li>まだ達成記録がありません。</li>}
       {logs.map(l => <li className="flex flex-wrap justify-between gap-2 py-3 text-sm" key={l.id}>
-        <span>{formatLocalDate(new Date(l.completedAt))}　{titles.get(l.taskId)} {l.slotLabel}</span>
+        <span>{formatLocalDate(new Date(l.completedAt))}　{titles.get(l.taskId)} {l.slotLabel} {l.target && l.actual !== undefined && String(l.actual) + l.target.unit}</span>
         <span className="font-bold text-indigo-700">+{l.expEarned} EXP</span>
       </li>)}
     </ul> : <>
@@ -40,7 +40,7 @@ export default function HabitsPage() {
         const slots = isTaskForToday(t, logs) ? scheduledSlots(t) : [];
         return <article key={t.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="break-words text-lg font-bold">{t.title}</h2>
-          <p className="text-sm text-slate-600">{scheduleLabel(t)}　{t.schedule && t.schedule.start + " 〜 " + (t.schedule.end ?? "")}{t.dueDate && "期限 " + t.dueDate}</p>
+          <p className="text-sm text-slate-600">{scheduleLabel(t)}　{t.schedule && t.schedule.start + " 〜 " + (t.schedule.end ?? "")}{t.dueDate && (overdue(t, logs) ? "期限超過 " : "期限 ") + t.dueDate}</p>
           <p className="text-xs text-teal-700">連続記録 {countStreakDays(logs.filter(l => l.taskId === t.id))}日（記録した日数）</p>
           {t.description && <p className="text-sm">{t.description}</p>}
           <div className="flex flex-wrap gap-2">

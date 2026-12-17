@@ -15,6 +15,7 @@ interface TaskFormModalProps {
     title: string;
     description: string;
     schedule?: Task["schedule"];
+    target?: Task["target"];
     frequencyType: TaskFrequencyType;
     dueDate: string | null;
     difficulty: TaskDifficulty;
@@ -33,6 +34,7 @@ export function TaskFormModal({
   const [milestoneId, setMilestoneId] = useState(initialTask?.milestoneId ?? "");
   const [title, setTitle] = useState(initialTask?.title ?? "");
   const [description, setDescription] = useState(initialTask?.description ?? "");
+  const [numeric, setNumeric] = useState(!!initialTask?.target);
   const rule = initialTask?.schedule;
   const [mode, setMode] = useState<string>(rule?.weekdays ? "weekdays" : rule?.interval ? "interval" :
     rule?.monthDay ? "monthly" : initialTask?.frequencyType ?? "daily");
@@ -76,6 +78,10 @@ export function TaskFormModal({
       title: title.trim(),
       description: description.trim(),
       frequencyType, schedule,
+      target: numeric ? {
+        operator: data.get("operator") as ">=" | "<=" | "=",
+        value: Number(data.get("threshold")), unit: String(data.get("unit")).trim(),
+      } : undefined,
       dueDate: frequencyType === "deadline" || frequencyType === "once" ? dueDate || null : null,
       difficulty,
       expReward: Math.max(0, Number(expReward) || 0),
@@ -211,6 +217,22 @@ export function TaskFormModal({
               />
             </div>
           )}
+
+          <fieldset className="space-y-2 text-sm">
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" checked={numeric} onChange={e => setNumeric(e.target.checked)}/>
+              数値で達成を確認する
+            </label>
+            {numeric && <div className="grid grid-cols-3 gap-2">
+              <label>目標値<input className={field} required type="number" step="any" name="threshold"
+                min={-Number.MAX_SAFE_INTEGER} max={Number.MAX_SAFE_INTEGER} defaultValue={initialTask?.target?.value}/></label>
+              <label>単位<input className={field} required name="unit" pattern=".*\S.*" maxLength={20}
+                placeholder="分、ページ" defaultValue={initialTask?.target?.unit}/></label>
+              <label>条件<select className={field} name="operator" defaultValue={initialTask?.target?.operator}>
+                <option value=">=">以上</option><option value="<=">以下</option><option value="=">ちょうど</option>
+              </select></label>
+            </div>}
+          </fieldset>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
