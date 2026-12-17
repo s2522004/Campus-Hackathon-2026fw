@@ -319,13 +319,9 @@ export function GoalProvider({ children, initial, onSave }: {
   const toggleTaskComplete = useCallback(
     (taskId: string) => {
       const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
-
-      const { nextSnapshot, completedNow, expDelta } =
-        toggleTaskCompletionInSnapshot(snapshot, taskId);
-      if (nextSnapshot === snapshot) return;
-=======
       const prevStage = calculateEvolutionProgress(snapshot).currentStage;
       const toggled = toggleTaskCompletionInSnapshot(snapshot, taskId);
+      if (toggled.nextSnapshot === snapshot) return;
       const { completedNow, expDelta } = toggled;
       // 進化段階は達成率で決まる。到達した段階を記録して、完了を取り消しても下がらないようにする
       const nextStage = calculateEvolutionProgress(toggled.nextSnapshot).currentStage;
