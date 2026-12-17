@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAvatarDemoSnapshot, toggleTaskCompletionInSnapshot as toggle } from "../out/tests/lib/storage/localRepository.js";
+import { calculateLevelProgress as progress } from "../out/tests/domain/progression/rules.js";
+import { isTaskForToday, isTaskCompletedInCurrentPeriod as completed } from "../out/tests/domain/tasks/schedule.js";
+
+process.env.TZ = "Asia/Tokyo";
+
+test("達成と取り消しで全段階を往復する", () => {
+  let state = createAvatarDemoSnapshot();
+  const totals = [20, 35, 65, 160, 430, 700, 1020, 1340, 1660, 1980];
+  const stages = [1, 1, 1, 2, 2, 3, 3, 3, 3, 4];
+  function check(index) {
+    assert.equal(state.profile.totalExp, totals[index]);
+    assert.equal(progress(state.profile.totalExp).currentStage.stageNumber, stages[index]);
+    assert.equal(state.taskLogs.length, index);
+  }
+  check(0);
+  for (const [i, task] of state.tasks.entries()) {
+    state = toggle(state, task.id).nextSnapshot;
+    check(i + 1);
+  }
+  for (let i = state.tasks.length - 1; i >= 0; i--) {
+    state = toggle(state, state.tasks[i].id).nextSnapshot;
+    check(i);
+  }
+  assert.equal(state.expLogs.reduce((sum, log) => sum + log.expDelta, 0), 0);
+});
+
+test("日曜の早朝に完了したタスクの表示と月曜の更新", () => {
+  for (const frequencyType of ["once", "deadline", "daily", "weekly"]) {
+    const state = createAvatarDemoSnapshot();
+    const task = state.tasks[0];
+    task.frequencyType = frequencyType;
+    const today = new Date("2026-12-20T00:10:00+09:00");
+    const tomorrow = new Date("2026-12-21T00:00:00+09:00");
+    const { taskLogs } = toggle(state, task.id, today).nextSnapshot;
+    assert.ok(isTaskForToday(task, taskLogs, today));
+    assert.ok(completed(task, taskLogs, today));
+    const repeats = ["daily", "weekly"].includes(frequencyType);
+    assert.equal(completed(task, taskLogs, tomorrow), !repeats);
+    assert.equal(isTaskForToday(task, taskLogs, tomorrow), repeats);
+  }
+});
+
+test("報酬変更後も元の獲得額だけを戻し、達成済み目標への加算を防ぐ", () => {
+  const state = createAvatarDemoSnapshot();
+  const id = state.tasks[0].id;
+  const done = toggle(state, id).nextSnapshot;
+  done.tasks[0].expReward = 500;
+  const undone = toggle(done, id).nextSnapshot;
+  assert.equal(undone.profile.totalExp, 20);
+  undone.goals[0].status = "completed";
+  assert.equal(toggle(undone, id).nextSnapshot, undone);
+});
