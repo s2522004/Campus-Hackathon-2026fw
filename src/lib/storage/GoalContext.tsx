@@ -112,7 +112,11 @@ interface GoalContextValue {
 
 const GoalContext = createContext<GoalContextValue | null>(null);
 
-export function GoalProvider({ children }: { children: React.ReactNode }) {
+export function GoalProvider({ children, initial, onSave }: {
+  children: React.ReactNode;
+  initial?: AppDataSnapshot;
+  onSave?: (next: AppDataSnapshot) => void;
+}) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
     createInitialSnapshot()
   );
@@ -120,14 +124,15 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
 
   useEffect(() => {
-    setSnapshot(loadSnapshot());
+    setSnapshot(initial ?? loadSnapshot());
     setIsHydrated(true);
-  }, []);
+  }, [initial]);
 
   const persist = useCallback((next: AppDataSnapshot) => {
     setSnapshot(next);
-    saveSnapshot(next);
-  }, []);
+    if (onSave) onSave(next);
+    else saveSnapshot(next);
+  }, [onSave]);
 
   const evolution = useMemo(() => calculateEvolutionProgress(snapshot), [snapshot]);
 
@@ -314,6 +319,11 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
   const toggleTaskComplete = useCallback(
     (taskId: string) => {
       const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
+
+      const { nextSnapshot, completedNow, expDelta } =
+        toggleTaskCompletionInSnapshot(snapshot, taskId);
+      if (nextSnapshot === snapshot) return;
+=======
       const prevStage = calculateEvolutionProgress(snapshot).currentStage;
       const toggled = toggleTaskCompletionInSnapshot(snapshot, taskId);
       const { completedNow, expDelta } = toggled;
@@ -323,7 +333,9 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
         ...toggled.nextSnapshot,
         profile: { ...toggled.nextSnapshot.profile, highestStageId: nextStage.id },
       };
+
       persist(nextSnapshot);
+      if (!completedNow) setCelebration(null);
 
       if (completedNow) {
         const nextProgress = calculateLevelProgress(nextSnapshot.profile.totalExp);
@@ -360,10 +372,11 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetAllData = useCallback(() => {
+    if (initial) return;
     const fresh = resetSnapshot();
     setSnapshot(fresh);
     setCelebration(null);
-  }, []);
+  }, [initial]);
 
   const value: GoalContextValue = {
     snapshot,

@@ -1,9 +1,13 @@
+import { authorizeAI } from "@/lib/supabase/authorize";
 import { NextResponse } from "next/server";
 import { planRequestSchema } from "@/lib/ai/schemas";
 import { generateGoalPlan } from "@/lib/ai/planner";
 
 export async function POST(request: Request) {
   try {
+    if (!(await authorizeAI(request))) {
+      return NextResponse.json({ error: "Googleログインが必要です" }, { status: 401 });
+    }
     const body = await request.json();
     const parsed = planRequestSchema.safeParse(body);
 

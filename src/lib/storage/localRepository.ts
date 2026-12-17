@@ -9,9 +9,11 @@ import type {
   Task,
   TaskLog,
 } from "@/domain/types";
-import { getCurrentPeriodKey } from "@/domain/tasks/schedule";
+import { getCurrentPeriodKey } from "../../domain/tasks/schedule";
 
-const STORAGE_KEY = "goal_evolution_mvp_v1";
+export const avatarDemo = process.env.NODE_ENV === "development" &&
+  process.env.NEXT_PUBLIC_AVATAR_DEMO === "1";
+const STORAGE_KEY = avatarDemo ? "goal_evolution_avatar_v1" : "goal_evolution_mvp_v1";
 
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   skinColor: "#f5cba7",
@@ -108,24 +110,44 @@ export function createInitialSnapshot(): AppDataSnapshot {
   };
 }
 
+export function createAvatarDemoSnapshot(): AppDataSnapshot {
+  const data = createInitialSnapshot();
+  const goal = data.goals[0];
+  goal.title = "アバターの成長テスト";
+  goal.description = "上から順に完了し、進化したら逆順に取り消してみましょう。";
+  data.milestones = [];
+  const template = data.tasks[0];
+  // Starting at 20 EXP, reach 60, 160, 700 and 1980 without exceeding 500 per task.
+  const rewards = [15, 30, 95, 270, 270, 320, 320, 320, 320];
+  const labels = ["通常の達成", "レベルアップ", "進化 ②", "トレーニング", "進化 ③",
+    "チャレンジ 1", "チャレンジ 2", "チャレンジ 3", "進化 ④"];
+  data.tasks = rewards.map((expReward, i) => ({
+    ...template, id: createId("task"), milestoneId: null,
+    title: labels[i], description: "", frequencyType: "once", expReward,
+  }));
+  return data;
+}
+
+const freshLocalData = avatarDemo ? createAvatarDemoSnapshot : createInitialSnapshot;
+
 export function loadSnapshot(): AppDataSnapshot {
   if (typeof window === "undefined") {
-    return createInitialSnapshot();
+    return freshLocalData();
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      const initial = createInitialSnapshot();
+      const initial = freshLocalData();
       saveSnapshot(initial);
       return initial;
     }
     const parsed = JSON.parse(raw) as AppDataSnapshot;
     if (!parsed?.profile || !Array.isArray(parsed.goals)) {
-      return createInitialSnapshot();
+      return freshLocalData();
     }
     return parsed;
   } catch {
-    return createInitialSnapshot();
+    return freshLocalData();
   }
 }
 
@@ -139,7 +161,7 @@ export function saveSnapshot(snapshot: AppDataSnapshot): void {
 }
 
 export function resetSnapshot(): AppDataSnapshot {
-  const fresh = createInitialSnapshot();
+  const fresh = freshLocalData();
   saveSnapshot(fresh);
   return fresh;
 }
@@ -231,7 +253,7 @@ export function toggleTaskCompletionInSnapshot(
   expDelta: number;
 } {
   const task = snapshot.tasks.find((t) => t.id === taskId);
-  if (!task) {
+  if (!task?.isActive || !snapshot.goals.some(g => g.id === task.goalId && g.status === "active")) {
     return { nextSnapshot: snapshot, completedNow: false, expDelta: 0 };
   }
 

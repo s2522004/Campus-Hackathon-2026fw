@@ -73,7 +73,7 @@ export function isTaskForToday(
     return taskLogs.some(
       (log) =>
         log.taskId === task.id &&
-        log.completedAt.slice(0, 10) === todayStr
+        log.periodKey === "once" && formatLocalDate(new Date(log.completedAt)) === todayStr
     );
   }
   return true;

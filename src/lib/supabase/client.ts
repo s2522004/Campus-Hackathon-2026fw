@@ -10,15 +10,25 @@ let cachedClient: SupabaseClient | null = null;
  * 未設定の場合は null を返し、ローカル永続化モードへフォールバックする。
  */
 export function getSupabaseClient(): SupabaseClient | null {
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (localDemo || !supabaseUrl || !supabaseAnonKey) {
     return null;
   }
   if (!cachedClient) {
-    cachedClient = createClient(supabaseUrl, supabaseAnonKey);
+    cachedClient = createClient(supabaseUrl, supabaseAnonKey, { auth: { flowType: "pkce" } });
   }
   return cachedClient;
 }
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseUrl && supabaseAnonKey);
+}
+
+export const localDemo = process.env.NODE_ENV === "development" &&
+  (process.env.NEXT_PUBLIC_AVATAR_DEMO === "1" || (!supabaseUrl && !supabaseAnonKey));
+
+export async function aiHeaders() {
+  const session = (await getSupabaseClient()?.auth.getSession())?.data.session;
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (session) headers.set("Authorization", "Bearer " + session.access_token);
+  return headers;
 }

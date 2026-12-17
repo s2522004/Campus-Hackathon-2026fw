@@ -7,7 +7,7 @@
 - **Next.js (App Router) / TypeScript / Tailwind CSS**
 - **Three.js**（3D アバター描画・進化演出）
 - **Zod**（AI 入出力バリデーション）
-- **Supabase**（PostgreSQL スキーマ・接続クライアントを用意。環境変数未設定時はブラウザ `localStorage` で即動作）
+- **Supabase**（Google ログインとアカウントごとの保存。開発時のみ未設定でローカルデモ）
 - **AI API**（Gemini / OpenAI 対応。API キー未設定時はローカルデモ AI が動作）
 
 ---
@@ -21,7 +21,8 @@
 - `postcss.config.mjs`: Tailwind CSS v4 用の PostCSS 設定
 - `eslint.config.mjs`: Next.js / TypeScript 向け ESLint 設定
 - `.env.example`: Supabase・Gemini / OpenAI API キー用の環境変数テンプレート
-- `supabase/schema.sql`: Supabase（PostgreSQL）用テーブル定義（`profiles`, `goals`, `milestones`, `tasks`, `task_logs`, `exp_logs`, `ai_planning_sessions`）および RLS ポリシー定義
+- `supabase/account_state.sql`: 現行アプリで使うテーブルとアクセス制御
+- `supabase/schema.sql`: 旧設計案（現行アプリでは実行不要）。Supabase（PostgreSQL）用テーブル定義（`profiles`, `goals`, `milestones`, `tasks`, `task_logs`, `exp_logs`, `ai_planning_sessions`）および RLS ポリシー定義
 
 ### ドメインロジック（フレームワーク非依存・拡張しやすい設計）
 - `src/domain/types.ts`: アプリ全体で使う型定義（`UserProfile`, `AvatarConfig`, `Goal`, `Milestone`, `Task`, `TaskLog`, `ExpLog`, AI ドラフト型など）
@@ -50,9 +51,9 @@
 ### 画面ページ（App Router）
 - `src/app/globals.css`: Tailwind CSS 読み込みと基本スタイル
 - `src/app/layout.tsx`: ルートレイアウト（`GoalProvider` と `AppHeader` の組み込み）
-- `src/app/page.tsx`: **ホーム画面**（3D アバター＆進化段階表示、EXP バー、今日やることリスト、進行中の目標一覧）
+- `src/app/page.tsx`: **ホーム画面**（3D アバター＆進化段階表示、EXP バー、今日やることリスト、進行中・達成済みの目標一覧）
 - `src/app/goals/new/page.tsx`: **目標作成・AI 計画作成＆承認ページ**（`GoalPlanWizard` を配置）
-- `src/app/goals/[id]/page.tsx`: **目標詳細・タスク管理ページ**（目標の編集/削除、中間目標表示、タスクの追加・編集・削除・完了切替）
+- `src/app/goals/[id]/page.tsx`: **目標詳細・タスク管理ページ**（目標の編集/削除/達成/再開、中間目標表示、タスクの追加・編集・削除・完了切替）
 
 ### アバター生成・進化機能（担当B）
 進化段階は `PROGRESSION_CONFIG.evolutionStages`（レベル基準）をそのまま使い、各段階を「今の自分 → 理想の姿」の画像として AI で生成する。
@@ -90,4 +91,41 @@ npm run dev
 ```
 
 ブラウザで `http://localhost:3000` を開くと、初期サンプル付きで即座に動作確認できます。
-実際の Gemini / OpenAI API や Supabase を使う場合は `.env.example` を `.env.local` にコピーしてキーを設定してください。
+開発中に Supabase の両設定が空なら、ブラウザの localStorage を使います。デモの記録は Google アカウントへ自動移行しません。デモでは AI API も認証不要なので開発サーバーを外部に公開しないでください。
+
+## Google ログインとクラウド保存の設定
+
+1. [Supabase](https://supabase.com/dashboard) でプロジェクトを作成し、SQL Editor で [account_state.sql](supabase/account_state.sql) を一度だけ実行します。
+2. Authentication の URL Configuration で Site URL をアプリの公開 URL（開発中は `http://localhost:3000`）に設定します。Redirect URLs に `http://localhost:3000/` と公開先の HTTPS URL（末尾の `/` を含む）を登録します。本番用プロジェクトでは開発用 URL を外してください。
+3. [Google ログインの公式手順](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) に沿って Google Cloud で同意画面とウェブアプリ用 OAuth クライアントを作成します。承認済みの JavaScript 生成元にはアプリのオリジン、承認済みのリダイレクト URI には Supabase の Google 設定画面に表示される `https://<project-ref>.supabase.co/auth/v1/callback` を登録します。テスト中は利用する Google アカウントをテストユーザーに追加します。
+4. Supabase の Authentication で Google を有効にし、Google の Client ID と Client Secret を入力します。メールなど使わないログイン方法は無効にします。Google の秘密鍵はアプリに置きません。
+5. `.env.example` を `.env.local` にコピーし、`NEXT_PUBLIC_SUPABASE_URL` に Project URL、`NEXT_PUBLIC_SUPABASE_ANON_KEY` に Publishable key または従来の anon key を設定して再起動します。secret key と service_role は使用禁止です。Vercel でもビルド前に同じ変数を設定します。AI 用キーは任意で、未設定ならモックが動きます。
+
+### 公開前の確認
+
+- Google アカウント A で目標を作り、タスクを完了します。保存中の表示が消えてから別ブラウザの A で目標・履歴・EXP が一致することを確認します。
+- ログアウト後に詳細 URL がログイン画面に戻ること、アカウント B に A の記録が出ないことを確認します。
+- 同じアカウントの2タブから順に編集し、後から保存したタブで競合が通知されることを確認します。再読み込みで未保存の編集は破棄されます。
+- 公開前に Google の公開設定、プライバシーポリシー、退会・データ削除手順、AI API の利用上限を確認してください。現状は利用者自身が EXP を変更できるため、対外ランキングや金銭的な報酬には使えません。
+
+## 変更履歴
+
+### 2026-12-17 目標の達成と再開
+
+- 目標詳細から手動で達成・再開できるようにしました。毎日・毎週のタスクは集計期間が変わるため、達成率が100%になっても自動で目標を完了しません。
+- 達成済みの目標はホームの目標一覧に残り、進捗バーの代わりに「達成済み」と表示されます。関連タスクは「今日のタスク」から外れ、詳細では再開まで閲覧のみ可能です。
+- 既存の `Goal.status` を localStorage に保存します。達成・再開でタスク履歴やEXPは変わりません。
+
+確認手順
+
+1. ホームで毎日のタスクがある目標を開き、タスクを完了してEXPを確認します。
+2. 「目標を達成済みにする」を押し、再読み込み後も達成済みでタスクを変更できないことを確認します。
+3. ホームで対象タスクが非表示になり、他の目標に影響がないことを確認します。
+4. 目標一覧から同じ目標を開き「目標を再開する」を押します。同日中なら毎日のタスクが完了状態で戻り、EXPも変わりません。
+
+### 2026-12-17 Google ログインとアカウント別の保存
+
+- `AccountGate.tsx` で Google OAuth（PKCE）とログアウト、読み込み・保存中の表示、保存失敗時の再試行を追加しました。新規利用者は目標なし、0 EXP で始まります。初期化ボタンはローカルデモ専用です。
+- `account.ts` と `GoalContext.tsx` で目標・中間目標・タスク・履歴・アバターをまとめて保存します。データは1人1行の JSONB で、[RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) で本人に限定し、版番号で古い更新を検出します。毎回全履歴を送信するため、長期運用前に通信量の計測と履歴の分割を検討してください。
+- 計画作成画面から認証トークンを送信し、質問・計画生成 API で Supabase に照会します。本番では設定不足でもデモに切り替えません。
+- ESLint の対象から Next.js の生成物を除外しました。
