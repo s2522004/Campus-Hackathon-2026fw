@@ -25,6 +25,10 @@ import {
   resolveDefaultExp,
 } from "@/domain/progression/rules";
 import {
+  calculateEvolutionProgress,
+  type EvolutionProgress,
+} from "@/domain/progression/achievement";
+import {
   applyApprovedGoalPlan,
   createId,
   createInitialSnapshot,
@@ -49,7 +53,13 @@ export interface CelebrationEvent {
 interface GoalContextValue {
   snapshot: AppDataSnapshot;
   isHydrated: boolean;
+  /**
+   * レベル（経験値）と進化段階。
+   * currentStage / nextStage は目標達成率で決まる（evolution と同じ。レベルでは進化しない）
+   */
   progress: LevelProgress;
+  /** 目標達成率と進化段階の詳細 */
+  evolution: EvolutionProgress;
   celebration: CelebrationEvent | null;
   dismissCelebration: () => void;
   updateAvatarAndProfile: (params: {
@@ -119,10 +129,43 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
     saveSnapshot(next);
   }, []);
 
-  const progress = useMemo(
-    () => calculateLevelProgress(snapshot.profile.totalExp),
-    [snapshot.profile.totalExp]
+  const evolution = useMemo(() => calculateEvolutionProgress(snapshot), [snapshot]);
+
+  const progress = useMemo<LevelProgress>(
+    () => ({
+      ...calculateLevelProgress(snapshot.profile.totalExp),
+      // 進化段階はレベルではなく目標達成率で決める
+      currentStage: evolution.currentStage,
+      nextStage: evolution.nextStage,
+    }),
+    [snapshot.profile.totalExp, evolution]
   );
+
+  /**
+   * 到達した最高段階を記録する（段階を下げないため）。
+   * タスク完了以外（タスクの削除や目標の完了など）で達成率が上がったときもここで進化させる。
+   * 初めて記録するとき（既存データ）は演出なしで今の段階を記録するだけにする。
+   */
+  useEffect(() => {
+    if (!isHydrated) return;
+    const recorded = snapshot.profile.highestStageId;
+    if (recorded === evolution.currentStage.id) return;
+    persist({
+      ...snapshot,
+      profile: { ...snapshot.profile, highestStageId: evolution.currentStage.id },
+    });
+    if (recorded) {
+      setCelebration({
+        id: Date.now(),
+        type: "evolution",
+        message: `進化しました！「${evolution.currentStage.name}」になりました！`,
+        expGained: 0,
+        stageName: evolution.currentStage.name,
+        fromStageId: recorded,
+        toStageId: evolution.currentStage.id,
+      });
+    }
+  }, [isHydrated, snapshot, evolution, persist]);
 
   const dismissCelebration = useCallback(() => {
     setCelebration(null);
@@ -271,22 +314,29 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
   const toggleTaskComplete = useCallback(
     (taskId: string) => {
       const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
-      const { nextSnapshot, completedNow, expDelta } =
-        toggleTaskCompletionInSnapshot(snapshot, taskId);
+      const prevStage = calculateEvolutionProgress(snapshot).currentStage;
+      const toggled = toggleTaskCompletionInSnapshot(snapshot, taskId);
+      const { completedNow, expDelta } = toggled;
+      // 進化段階は達成率で決まる。到達した段階を記録して、完了を取り消しても下がらないようにする
+      const nextStage = calculateEvolutionProgress(toggled.nextSnapshot).currentStage;
+      const nextSnapshot: AppDataSnapshot = {
+        ...toggled.nextSnapshot,
+        profile: { ...toggled.nextSnapshot.profile, highestStageId: nextStage.id },
+      };
       persist(nextSnapshot);
 
       if (completedNow) {
         const nextProgress = calculateLevelProgress(nextSnapshot.profile.totalExp);
-        if (nextProgress.currentStage.id !== prevProgress.currentStage.id) {
+        if (nextStage.stageNumber > prevStage.stageNumber) {
           setCelebration({
             id: Date.now(),
             type: "evolution",
-            message: `進化しました！「${nextProgress.currentStage.name}」になりました！`,
+            message: `進化しました！「${nextStage.name}」になりました！`,
             expGained: expDelta,
             newLevel: nextProgress.level,
-            stageName: nextProgress.currentStage.name,
-            fromStageId: prevProgress.currentStage.id,
-            toStageId: nextProgress.currentStage.id,
+            stageName: nextStage.name,
+            fromStageId: prevStage.id,
+            toStageId: nextStage.id,
           });
         } else if (nextProgress.level > prevProgress.level) {
           setCelebration({
@@ -319,6 +369,7 @@ export function GoalProvider({ children }: { children: React.ReactNode }) {
     snapshot,
     isHydrated,
     progress,
+    evolution,
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,

@@ -61,7 +61,7 @@
 - `src/domain/avatar/placeholder.ts`: 画像未生成時／モック時の 2D プレースホルダー SVG（`AvatarConfig` の色と段階のオーラを反映）
 - `src/lib/ai/avatarImage/schema.ts`: 画像生成 API の Zod スキーマ
 - `src/lib/ai/avatarImage/prompt.ts`: 段階ごとのプロンプト生成（理想度・`visualTraits` を反映）
-- `src/lib/ai/avatarImage/providers.ts`: Gemini / OpenAI 画像生成とローカルモック（`AVATAR_IMAGE_PROVIDER` で切替。既定はモック）
+- `src/lib/ai/avatarImage/providers.ts`: Cloudflare Workers AI（無料枠・推奨）/ Gemini / OpenAI 画像生成とローカルモック（`AVATAR_IMAGE_PROVIDER` で切替。既定はモック）
 - `src/app/api/avatar/generate/route.ts`: `POST /api/avatar/generate` — 進化段階 1 つ分の画像を生成
 - `src/lib/storage/avatarStore.ts`: 理想の姿・本人写真・生成画像の `localStorage` 保存と `useAvatarStudio()` フック
 - `src/lib/image/compressImage.ts`: 保存前に画像を縮小・WebP 圧縮
@@ -71,6 +71,11 @@
 - `src/components/avatar/EvolutionOverlay.tsx` / `evolutionOverlay.module.css`: 進化時の全画面演出
 - `src/components/avatar/EvolutionCelebrationHost.tsx`: GoalContext の進化イベントを受けて演出を表示（`layout.tsx` に配置）
 - `src/components/avatar/IdealAvatarForm.tsx`: 理想の姿の設定フォーム（写真・見た目・理想・絵柄 → 画像生成）
+- `src/components/avatar/CameraCapture.tsx`: カメラで顔を撮影する
+- `src/lib/image/cropFace.ts`: 写真から顔を見つけて切り抜く（MediaPipe・ブラウザ内で処理）
+- `src/components/avatar/AvatarStage25D.tsx`: AI画像を 3D 空間に浮かべる 2.5D 表示（オーラ・魔法陣・光の粒）
+- `public/avatar-templates/`: 進化段階ごとのテンプレート画像（全員共通のキャラ）。`npm run avatar:templates` で作り直せる（Cloudflare の無料枠を約120 Neurons 使う）
+  - 生成のしくみ：テンプレート（輪郭・体・服・絵柄）はそのままに、顔写真から目・鼻・口・眉・髪型・肌の色・メガネを描き込む
 - `src/app/avatar/page.tsx`: **アバター画面**（3D アバター、AI 画像、進化の道のり、開発用の演出プレビュー）
 - `src/app/avatar/ideal/page.tsx`: **理想の姿の設定画面**
 - `supabase/avatar.sql`: Supabase 移行用のアバター関連テーブル・Storage バケット定義

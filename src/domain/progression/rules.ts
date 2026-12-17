@@ -14,7 +14,10 @@ export interface EvolutionStageDefinition {
   stageNumber: number;
   name: string;
   title: string;
+  /** 旧ルール（レベルで進化）の境目。今は進化には使わない（達成率で進化する） */
   minLevel: number;
+  /** この段階に進化する全体の目標達成率（0〜100）。計算は src/domain/progression/achievement.ts */
+  minAchievementRate: number;
   description: string;
   /** Three.js アバター演出パラメータ */
   visualTraits: {
@@ -37,6 +40,12 @@ export interface ProgressionConfig {
   evolutionStages: EvolutionStageDefinition[];
 }
 
+/** 目標達成率の計算ルール（achievement.ts で使う） */
+export const ACHIEVEMENT_RULES = {
+  /** 期限のない目標で、毎日・毎週タスクの予定回数を数える期間（4週間 = 毎日28回・毎週4回） */
+  defaultPeriodDays: 28,
+} as const;
+
 export const PROGRESSION_CONFIG: ProgressionConfig = {
   defaultExpByDifficulty: {
     easy: 15,
@@ -52,6 +61,7 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
       name: "ビギナー",
       title: "はじめの一歩",
       minLevel: 1,
+      minAchievementRate: 0,
       description: "目標に向けて動き始めたばかりの状態。小さな積み重ねが力になります。",
       visualTraits: {
         auraColor: "#38bdf8",
@@ -68,6 +78,7 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
       name: "チャレンジャー",
       title: "継続の芽生え",
       minLevel: 3,
+      minAchievementRate: 25,
       description: "日々の習慣が定着し、オーラと装備が変化した進化段階です。",
       visualTraits: {
         auraColor: "#34d399",
@@ -84,6 +95,7 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
       name: "アチーバー",
       title: "成長の証",
       minLevel: 6,
+      minAchievementRate: 50,
       description: "確かな実績を積み上げた姿。周囲に光のオーブが舞い始めます。",
       visualTraits: {
         auraColor: "#a78bfa",
@@ -100,6 +112,7 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
       name: "エボリューションマスター",
       title: "目標を体現する者",
       minLevel: 10,
+      minAchievementRate: 80,
       description: "継続の達人。黄金のクラウンと強いオーラをまとった最終進化形態です。",
       visualTraits: {
         auraColor: "#fbbf24",

@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import type { AvatarImageGenerateResponse } from "@/domain/avatar/types";
 import { findStageById } from "@/domain/avatar/rules";
 import { avatarImageGenerateRequestSchema } from "@/lib/ai/avatarImage/schema";
-import { buildAvatarImagePrompt } from "@/lib/ai/avatarImage/prompt";
-import { generateAvatarImage } from "@/lib/ai/avatarImage/providers";
+import { buildAvatarImagePrompt, orderReferenceImages } from "@/lib/ai/avatarImage/prompt";
+import { AvatarImageUserError, generateAvatarImage } from "@/lib/ai/avatarImage/providers";
 
 // 画像生成は 1 枚あたり数十秒かかることがある（Vercel のプラン上限に注意）
 export const maxDuration = 60;
@@ -29,19 +29,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "進化段階が見つかりません" }, { status: 400 });
     }
 
-    const referenceImage = input.referenceImage ?? null;
+    if (input.variant === "template-first" && !input.templateImage) {
+      return NextResponse.json({ error: "テンプレート画像がありません" }, { status: 400 });
+    }
+
+    const photo = input.referenceImage ?? null;
     const prompt = buildAvatarImagePrompt({
       stage,
-      style: input.style,
       avatarConfig: input.avatarConfig,
+      appearance: input.appearance,
       currentDescription: input.currentDescription,
       idealDescription: input.idealDescription,
-      hasReferenceImage: referenceImage !== null,
+      hasPhoto: photo !== null,
+      hasBaseImage: photo !== null && input.baseImage != null && input.variant !== "template-first",
+      variant: input.variant,
     });
 
     const { imageDataUrl, provider } = await generateAvatarImage({
       prompt,
-      referenceImage,
+      // 渡す順番 = プロンプトの image 0, image 1（variant ごとに変わる）
+      referenceImages: orderReferenceImages(input.variant, {
+        templateImage: input.templateImage ?? null,
+        photo,
+        baseImage: input.baseImage ?? null,
+      }),
       stage,
       avatarConfig: input.avatarConfig,
     });
@@ -50,6 +61,9 @@ export async function POST(request: Request) {
     return NextResponse.json(response);
   } catch (err) {
     console.error("POST /api/avatar/generate error:", err);
+    if (err instanceof AvatarImageUserError) {
+      return NextResponse.json({ error: err.message }, { status: 429 });
+    }
     return NextResponse.json({ error: "アバター画像の生成に失敗しました" }, { status: 500 });
   }
 }

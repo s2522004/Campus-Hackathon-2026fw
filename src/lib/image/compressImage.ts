@@ -6,7 +6,11 @@
  */
 export async function compressImageDataUrl(
   source: string | Blob,
-  { maxSize = 512, quality = 0.85 }: { maxSize?: number; quality?: number } = {},
+  {
+    maxSize = 512,
+    quality = 0.85,
+    format = "webp",
+  }: { maxSize?: number; quality?: number; format?: "webp" | "jpeg" } = {},
 ): Promise<string> {
   const dataUrl = typeof source === "string" ? source : await blobToDataUrl(source);
   if (dataUrl.startsWith("data:image/svg+xml")) return dataUrl;
@@ -23,6 +27,7 @@ export async function compressImageDataUrl(
   if (!ctx) return dataUrl;
   ctx.drawImage(img, 0, 0, width, height);
 
+  if (format === "jpeg") return canvas.toDataURL("image/jpeg", quality);
   const webp = canvas.toDataURL("image/webp", quality);
   // WebP 非対応ブラウザは PNG を返すので JPEG にする
   return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", quality);

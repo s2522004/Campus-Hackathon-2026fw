@@ -3,12 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PlusCircle, Sparkles, Home, UserRound } from "lucide-react";
+import { PlusCircle, Sparkles, Home, UserRound, Volume2, VolumeX } from "lucide-react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
+import { setSoundEnabled, useSoundEnabled } from "@/lib/sound/sfx";
 
 export function AppHeader() {
   const pathname = usePathname();
   const { progress, snapshot, isHydrated } = useGoalStore();
+  const soundEnabled = useSoundEnabled();
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
@@ -59,6 +61,17 @@ export function AppHeader() {
             <UserRound className="h-4 w-4" />
             <span className="hidden sm:inline">アバター</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? "効果音をオフにする" : "効果音をオンにする"}
+            title={soundEnabled ? "効果音：オン" : "効果音：オフ"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
+          >
+            {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
 
           <Link
             href="/goals/new"
