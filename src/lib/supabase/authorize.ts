@@ -1,15 +1,19 @@
-import { createClient } from "@supabase/supabase-js";
-import { localDemo } from "./client";
+import { cookies } from "next/headers";
+import { createServerClient } from "@supabase/ssr";
+import { config, localDemo } from "./config";
+import { verifiedUser } from "./server";
 
-export async function authorizeAI(request: Request) {
+export async function authorizeAI() {
   if (localDemo) return true;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
-  if (!url || !key || !token) return false;
-  const client = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  if (!config) return false;
+  const jar = await cookies();
+  const client = createServerClient(config.url, config.key, {
+    cookies: {
+      getAll: () => jar.getAll(),
+      setAll(changes) {
+        for (const { name, value, options } of changes) jar.set(name, value, options);
+      },
+    },
   });
-  const { data, error } = await client.auth.getUser(token);
-  return !error && data.user?.app_metadata.provider === "google";
+  return Boolean(await verifiedUser(client));
 }

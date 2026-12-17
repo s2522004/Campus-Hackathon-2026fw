@@ -3,17 +3,25 @@ import { createInitialSnapshot } from "@/lib/storage/localRepository";
 import { getSupabaseClient } from "./client";
 
 export async function loadAccount(userId: string) {
-  const { data, error } = await getSupabaseClient()!.from("account_state")
-    .select("snapshot,revision").eq("user_id", userId).maybeSingle();
-  if (error) throw error;
-  if (data) return { snapshot: data.snapshot as AppDataSnapshot, revision: Number(data.revision) };
+  const client = getSupabaseClient()!;
+  const [state, growth, profile] = await Promise.all([
+    client.from("account_state").select("snapshot,revision").eq("user_id", userId).maybeSingle(),
+    client.from("user_growth").select("net_coin").eq("owner_id", userId).single(),
+    client.from("profiles").select("display_name").eq("id", userId).single(),
+  ]);
+  if (state.error || growth.error || profile.error) throw new Error("ACCOUNT_READ_FAILED");
+  // The legacy snapshot cannot grant spendable currency.
+  const coins = Math.max(0, Number(growth.data.net_coin));
+  if (state.data) return {
+    snapshot: state.data.snapshot as AppDataSnapshot, revision: Number(state.data.revision), coins,
+  };
 
   const snapshot = createInitialSnapshot();
-  snapshot.profile = { ...snapshot.profile, id: userId, totalExp: 0 };
+  snapshot.profile = { ...snapshot.profile, id: userId, displayName: profile.data.display_name, totalExp: 0 };
   snapshot.goals = [];
   snapshot.tasks = [];
   snapshot.milestones = [];
-  return { snapshot, revision: 0 };
+  return { snapshot, revision: 0, coins };
 }
 
 export async function saveAccount(snapshot: AppDataSnapshot, revision: number) {

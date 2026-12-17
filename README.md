@@ -18,7 +18,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 - **Next.js (App Router) / TypeScript / Tailwind CSS**
 - **Three.js**（3D アバター描画・進化演出）
 - **Zod**（AI 入出力バリデーション）
-- **Supabase**（Google ログインとアカウントごとの保存。開発時のみ未設定でローカルデモ）
+- **Supabase**（Google ログインとアカウントごとの保存。ローカルデモは明示起動）
 - **AI API**（Gemini / OpenAI 対応。API キー未設定時はローカルデモ AI が動作）
 
 ---
@@ -96,18 +96,32 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 
 ## ローカル動作確認手順
 
-```bash
-npm install
-npm run dev
-```
+初回は `npm ci`。Google ログインを利用する前に [P1 DB の事前確認・SQL・手動テスト手順](docs/P1_DATABASE_REVIEW.md) を確認してください。既存の Supabase 設定に加えて新規 SQL の適用が必要です。
 
-ブラウザで `http://localhost:3000` を開くと、初期サンプル付きで即座に動作確認できます。
-開発中に Supabase の両設定が空なら、ブラウザの localStorage を使います。デモの記録は Google アカウントへ自動移行しません。デモでは AI API も認証不要なので開発サーバーを外部に公開しないでください。
+| コマンド | 用途 |
+|---|---|
+| `npm run dev` | [Google ログイン](http://localhost:3000/login)。Supabase 設定が不足する場合は認証を停止 |
+| `npm run dev:email` | 開発用の確認済みメールと Google、実際の Supabase とモック AI |
+| `npm run dev:demo` | localhost:3000 の従来のタスクデモ。クラウド接続なし |
+| `npm run dev:avatar` | 127.0.0.1:3100 の担当B用デモ |
+| `npm run test:auth` | 開発サーバーを停止して実行。模擬認証の HTTP テスト |
+
+デモは開発専用でタスクデータをブラウザに保存します。外部公開せず、実ユーザーのデータや写真を使わないでください。
+
+## メールで開発する（P1、開発専用）
+
+1. 開発用 Supabase の Authentication → Providers で Email とメール確認を有効にします。URL Configuration の Redirect URLs に `http://localhost:3000/auth/callback` を許可します。本番とはプロジェクトを分けてください。
+2. `.env.local` に `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_ANON_KEY`（公開用のみ）を指定します。値・パスワードをチャットや Git に載せないでください。
+3. ほかの Next.js 開発サーバーを停止して `npm run dev:email` を実行し、[ログイン画面](http://localhost:3000/) を開きます。「テスト用アカウントを作成」から登録して同じブラウザでメールのリンクを開きます。登録済みならメールとパスワードでログインします。実際に Supabase Auth と account_state を使うため、テスト用の情報だけを入力してください。
+4. 確認メールが届かない場合は迷惑メール、認証ログ、送信上限、送信元の設定を確認します。送信制限がある場合は連打せず、管理者が用意した確認済みアカウントを利用してください。
+5. 異なるブラウザプロファイルの A/B で目標を作成し、相手の目標が表示されないことと再ログイン後の保持を確認します。アバター画像はブラウザ内のユーザー別保存なので個人写真を使わないでください。
+
+`dev:email` は計画生成・画像生成をモックに固定します。通常起動と本番の画面・計画 API は Google のみです。アプリ側の制限と Supabase 自体の認証設定は別です。本番では不要なプロバイダーを Supabase 側でも無効にします。
 
 ## Google ログインとクラウド保存の設定
 
-1. [Supabase](https://supabase.com/dashboard) でプロジェクトを作成し、SQL Editor で [account_state.sql](supabase/account_state.sql) を一度だけ実行します。
-2. Authentication の URL Configuration で Site URL をアプリの公開 URL（開発中は `http://localhost:3000`）に設定します。Redirect URLs に `http://localhost:3000/` と公開先の HTTPS URL（末尾の `/` を含む）を登録します。本番用プロジェクトでは開発用 URL を外してください。
+1. [DB適用手順](docs/P1_DATABASE_REVIEW.md) に従い、既存の account_state を残して [P1 マイグレーション](supabase/migrations/202612170001_auth_foundation.sql) を一度だけ適用します。
+2. Supabase の Site URL は `http://localhost:3000`、Redirect URLs は `http://localhost:3000/auth/callback`。本番は公開オリジンとその `/auth/callback` を指定します。
 3. [Google ログインの公式手順](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) に沿って Google Cloud で同意画面とウェブアプリ用 OAuth クライアントを作成します。承認済みの JavaScript 生成元にはアプリのオリジン、承認済みのリダイレクト URI には Supabase の Google 設定画面に表示される `https://<project-ref>.supabase.co/auth/v1/callback` を登録します。テスト中は利用する Google アカウントをテストユーザーに追加します。
 4. Supabase の Authentication で Google を有効にし、Google の Client ID と Client Secret を入力します。メールなど使わないログイン方法は無効にします。Google の秘密鍵はアプリに置きません。
 5. `.env.example` を `.env.local` にコピーし、`NEXT_PUBLIC_SUPABASE_URL` に Project URL、`NEXT_PUBLIC_SUPABASE_ANON_KEY` に Publishable key または従来の anon key を設定して再起動します。secret key と service_role は使用禁止です。Vercel でもビルド前に同じ変数を設定します。AI 用キーは任意で、未設定ならモックが動きます。
@@ -120,6 +134,26 @@ npm run dev
 - 公開前に Google の公開設定、プライバシーポリシー、退会・データ削除手順、AI API の利用上限を確認してください。現状は利用者自身が EXP を変更できるため、対外ランキングや金銭的な報酬には使えません。
 
 ## 変更履歴
+
+### 2026-12-17 P1 旧プロフィールからの移行
+
+- 「ユーザー情報を準備できませんでした」と表示され、旧 `profiles` があり `initialize_account()` が存在しない場合は、[事前確認](docs/P1_DATABASE_REVIEW.md) 後に [修正版SQL](supabase/migrations/202612170001_auth_foundation.sql) を一度だけ実行し、ログイン画面の「再試行」を押してください。すでに新6表と2関数がある場合は再実行しません。
+- 旧 `schema.sql` のプロフィールは削除せず、認証用カラムを追加します。旧プロフィールへの直接書き込み権限を本人参照と初期設定 RPC に限定します。既存の目標・画像・旧 EXP は保持します。middleware は新しい Auth 列が未設定の既存ユーザーも初期化対象とします。
+- `tests/p1-accounts.sql` に旧データの移行テストを追加し、HTTP テストのプロフィール応答も新しい判定に合わせました。
+
+### 2026-12-17 P1 Google OAuth と Cookie セッション
+
+- Next.js 15 の `src/middleware.ts`、`src/lib/supabase/server.ts` とブラウザクライアントを `@supabase/ssr` で分離しました。セッションを更新し、保護ページ・API で本人を検証します。API は Cookie に移行しました。旧 localStorage セッションは再ログインが必要です。
+- `/login` → `/auth/callback` で PKCE コード交換・本人確認・初期化を実施。表示名未設定なら `/onboarding`、完了済みならホームへ進みます。ログアウト後はログイン画面へ戻ります。
+- 6表の RLS、初回100 Coin、条件初期値、表示名設定 RPC を追加しました。Coin 表示は本人の user_growth から取得します。タスクによる EXP・レベルの新台帳への反映は今後の作業です。
+- アバター画像のブラウザ保存キーを本人ごとに分離しました。所有者を特定できない旧画像は自動移行しません。同じ端末のストレージに残るため共用端末での写真保存は避けてください。
+- Google の Client Secret、管理キーの追加は不要です。初期化 SQL はクラウド未適用です。実 Google 認証・端末での確認は [手順書](docs/P1_DATABASE_REVIEW.md) を参照してください。
+
+### 2026-12-17 P1 開発用メール認証と初期支給の検証
+
+- `scripts/dev-mode.mjs` にデモと開発用メール起動を集約。`NEXT_PUBLIC_DEV_EMAIL` はコマンドが設定し、環境ファイルへの追加は不要です。設定不足時はメールモードをローカルデモに切り替えません。
+- `DevEmailForm.tsx`、`AccountGate.tsx`、`authPolicy.ts`、`authorize.ts` と計画 API で確認済みメールアカウントの開発利用に対応。`npm test` に認証判定を追加しました。
+- 初期の SQL 案は上記の P1 マイグレーションに統合しました。旧 schema.sql の profiles に対応しています。[適用前の確認](docs/P1_DATABASE_REVIEW.md) を参照してください。テスト用の `tests/p1-accounts.sql` は一時 PostgreSQL 専用です。Supabase で実行しないでください。
 
 ### 2026-12-17 目標の達成と再開
 

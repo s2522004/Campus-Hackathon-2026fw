@@ -1,0 +1,131 @@
+// Loopback-only fake Supabase. Neither credentials nor browser cookies are printed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { createBrowserClient } from "@supabase/ssr";
+
+async function listen(server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server.address().port;
+}
+
+test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mock)", {
+  timeout: 90000,
+}, async t => {
+  let complete = false;
+  let broken = false;
+  let logins = 0;
+  let refreshes = 0;
+  let expireSoon = false;
+  const user = { id: "11111111-1111-1111-1111-111111111111", app_metadata: { provider: "google" },
+    user_metadata: {}, email_confirmed_at: "2026-12-17T00:00:00Z" };
+  const fake = createServer(async (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    const path = req.url.split("?")[0];
+    if (path === "/auth/v1/token") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const { code_verifier, auth_code } = JSON.parse(raw);
+      if (req.url.includes("grant_type=refresh_token")) {
+        refreshes++;
+        expireSoon = false;
+      } else if (!code_verifier || auth_code !== "test-only") {
+        res.writeHead(400).end(JSON.stringify({ message: "invalid test request" }));
+        return;
+      }
+      res.end(JSON.stringify({ user, access_token: "local.fake.token", refresh_token: "local-only",
+        token_type: "bearer", expires_in: expireSoon ? 2 : 3600 }));
+    } else if (path === "/auth/v1/user") res.end(JSON.stringify(user));
+    else if (path === "/auth/v1/logout") res.writeHead(204).end();
+    else if (path === "/rest/v1/rpc/initialize_account") {
+      logins++;
+      if (broken) res.writeHead(400).end(JSON.stringify({ message: "test failure" }));
+      else res.end(JSON.stringify(complete));
+    } else if (path === "/rest/v1/profiles") {
+      res.end(JSON.stringify([{ onboarding_completed: complete, account_created_at: "2026-12-17T00:00:00Z" }]));
+    } else res.writeHead(404).end("{}");
+  });
+  const url = "http://127.0.0.1:" + await listen(fake);
+  t.after(() => fake.close());
+  const key = "sb_publishable_mock";
+  const tmp = createServer();
+  const port = await listen(tmp);
+  await new Promise(resolve => tmp.close(resolve));
+  const app = "http://localhost:" + port;
+  const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
+  const child = spawn(process.execPath, [next, "dev", "-H", "localhost", "-p", String(port)], {
+    stdio: "ignore",
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
+      NEXT_PUBLIC_AVATAR_DEMO: "0", NEXT_PUBLIC_LOCAL_DEMO: "0", NEXT_PUBLIC_DEV_EMAIL: "0", NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  t.after(() => child.kill("SIGTERM"));
+  const jar = new Map();
+  const browser = createBrowserClient(url, key, {
+    auth: { autoRefreshToken: false, detectSessionInUrl: false }, isSingleton: false,
+    cookies: {
+      getAll: () => Array.from(jar, ([name, value]) => ({ name, value })),
+      setAll: changes => changes.forEach(({ name, value }) => value ? jar.set(name, value) : jar.delete(name)),
+    },
+  });
+  async function visit(path, expected) {
+    const response = await fetch(app + path, {
+      redirect: "manual",
+      headers: { cookie: Array.from(jar, ([k,v]) => k + "=" + encodeURIComponent(v)).join("; ") },
+    });
+    for (const entry of response.headers.getSetCookie()) {
+      const [name, value] = entry.split(";")[0].split("=");
+      if (value) jar.set(name, decodeURIComponent(value));
+      else jar.delete(name);
+    }
+    if (typeof expected === "number") assert.equal(response.status, expected, path);
+    else {
+      assert.ok([303,307].includes(response.status), path + " status " + response.status);
+      const dest = new URL(response.headers.get("location"), app);
+      assert.equal(dest.origin, app);
+      assert.equal(dest.pathname + dest.search, expected, path);
+    }
+    return response;
+  }
+  for (let n=0; n<100; n++) {
+    if (child.exitCode !== null) throw Error("Next server exited");
+    if (await fetch(app + "/login").catch(() => null)) break;
+    await delay(150);
+  }
+  assert.match(await (await visit("/login",200)).text(), /Googleでログイン/);
+  await visit("/", "/login");
+  await visit("/goals/new", "/login");
+  await visit("/api/avatar/generate", 401);
+  await visit("/auth/callback?next=https://example.invalid", "/login?error=missing");
+  await visit("/auth/callback?error=access_denied", "/login?error=cancelled");
+  async function login(expected) {
+    await browser.auth.signInWithOAuth({ provider: "google", options: {
+      redirectTo: app + "/auth/callback", skipBrowserRedirect: true,
+    } });
+    const res = await visit("/auth/callback?code=test-only&next=https://example.invalid", expected);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+  }
+  broken = true;
+  await login("/login?error=setup");
+  broken = false;
+  await login("/onboarding");
+  await visit("/onboarding",200);
+  await visit("/","/onboarding");
+  await visit("/api/ai/plan",403);
+  complete = true;
+  await visit("/onboarding","/");
+  await visit("/",200);
+  await visit("/",200);
+  expireSoon = true;
+  await login("/");
+  await visit("/",200);
+  assert.ok(refreshes > 0);
+  assert.equal(logins,3);
+  const { error } = await browser.auth.signOut({ scope: "local" });
+  assert.equal(error,null);
+  await visit("/","/login");
+});

@@ -5,8 +5,8 @@ import { generateGoalPlan } from "@/lib/ai/planner";
 
 export async function POST(request: Request) {
   try {
-    if (!(await authorizeAI(request))) {
-      return NextResponse.json({ error: "Googleログインが必要です" }, { status: 401 });
+    if (!(await authorizeAI())) {
+      return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
     }
     const body = await request.json();
     const parsed = planRequestSchema.safeParse(body);
