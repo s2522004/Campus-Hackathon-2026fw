@@ -2,9 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element -- data URL の画像をそのまま表示するため */
 /**
- * 開発用：同じ写真から段階1を3通りの絵柄で生成して見比べる（保存はしない）。
- * 「本人と分かる（C1 厚塗り）」と「毎日見たい（C3 デフォルメ）」の中間を、実際の顔で確かめるためのもの。
- * 1回で4枚生成する（D3 は2段階）ので、Cloudflare の無料枠を約130 Neurons 使う。
+ * 開発用：同じ写真から段階1を何通りかで生成して見比べる（保存はしない）。
+ * 今は「AI生成っぽさを減らす」試作（E1〜E3）を、本番の D1 と並べて比べる。
+ *  - E1・E2 はプロンプトを変えて生成する（1枚ずつ）
+ *  - E3 は D1 の画像にブラウザで手描き風の仕上げをかける（生成しないので無料枠を使わない）
+ * 1回で3枚生成するので、Cloudflare の無料枠を約110 Neurons 使う。
  */
 import React, { useState } from "react";
 import { FlaskConical, Loader2 } from "lucide-react";
@@ -13,13 +15,18 @@ import type { AvatarPromptVariant } from "@/domain/avatar/types";
 import { DEFAULT_AVATAR_APPEARANCE, DEFAULT_AVATAR_IMAGE_STYLE, getSortedStages } from "@/domain/avatar/rules";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { loadTemplateImage, prepareReferenceImage, requestStageImage } from "@/lib/avatar/useAvatarGeneration";
+import { applyIllustrationFinish } from "@/lib/image/illustrationFinish";
 
 /** steps を順番に生成し、前の結果を次の参照画像にする（1つなら写真から直接） */
 const VARIANTS: { key: string; steps: AvatarPromptVariant[]; label: string; description: string }[] = [
-  { key: "d1", steps: ["animated3d"], label: "D1：3Dアニメ映画風", description: "似ているのにかわいい中間" },
-  { key: "d2", steps: ["chibiLikeness"], label: "D2：似せ重視のデフォルメ", description: "C3 の顔の形などを写真どおりに" },
-  { key: "d3", steps: ["painted", "chibi"], label: "D3：2段階で変換", description: "C1 を描いてから C3 の絵柄に" },
+  { key: "d1", steps: ["animated3d"], label: "D1：今の作り方", description: "3Dアニメ映画風（本番）" },
+  { key: "e1", steps: ["animated3dMatte"], label: "E1：ツヤを抑えた3D", description: "マットな質感・シンプルな照明" },
+  { key: "e2", steps: ["toon3d"], label: "E2：トゥーン調3D", description: "ゲームのような、くっきりした塗りと線" },
 ];
+
+/** 生成しない比較：D1 の画像に仕上げをかけたもの */
+const FINISHED = { key: "e3", from: "d1", label: "E3：D1＋手描き風の仕上げ", description: "線画・マットな色・紙の粒感（生成なし）" };
+const ALL = [...VARIANTS, FINISHED];
 
 type Result = { status: "loading" } | { status: "done"; image: string; prompt: string } | { status: "error"; message: string };
 
@@ -38,7 +45,7 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
       return;
     }
     const templateImage = await loadTemplateImage(stage.id);
-    setResults(Object.fromEntries(VARIANTS.map((v) => [v.key, { status: "loading" }])));
+    setResults(Object.fromEntries(ALL.map((v) => [v.key, { status: "loading" }])));
 
     // 3通りを同時に生成する（D3 の中は順番に）
     await Promise.all(
@@ -64,9 +71,17 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
             reference = await prepareReferenceImage(image);
           }
           setResults((r) => ({ ...r, [key]: { status: "done", image, prompt: prompts.join("\n\n----\n\n") } }));
+          if (key === FINISHED.from) {
+            const finished = await applyIllustrationFinish(image);
+            setResults((r) => ({ ...r, [FINISHED.key]: { status: "done", image: finished, prompt: prompts.join("") + "\n\n（＋ブラウザで手描き風の仕上げ）" } }));
+          }
         } catch (e) {
           const message = e instanceof Error ? e.message : "生成に失敗しました";
-          setResults((r) => ({ ...r, [key]: { status: "error", message } }));
+          setResults((r) => ({
+            ...r,
+            [key]: { status: "error", message },
+            ...(key === FINISHED.from ? { [FINISHED.key]: { status: "error", message } } : {}),
+          }));
         }
       }),
     );
@@ -82,9 +97,9 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
           className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {isRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FlaskConical className="h-3.5 w-3.5" />}
-          段階1を3通りの絵柄で生成して比べる
+          段階1を AI生成っぽさを減らす案で比べる
         </button>
-        <span className="text-slate-500">保存した写真を使います（保存はしません・約130 Neurons）</span>
+        <span className="text-slate-500">保存した写真を使います（保存はしません・約110 Neurons）</span>
       </div>
 
       {sentPhoto === null && Object.keys(results).length === 0 && !studio.referencePhoto && (
@@ -92,14 +107,14 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
       )}
 
       {(sentPhoto || Object.keys(results).length > 0) && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <figure className="space-y-1">
             <div className="aspect-square overflow-hidden rounded-xl bg-slate-100">
               {sentPhoto && <img src={sentPhoto} alt="送った写真" className="h-full w-full object-cover" />}
             </div>
             <figcaption className="font-semibold">送った写真</figcaption>
           </figure>
-          {VARIANTS.map((v) => {
+          {ALL.map((v) => {
             const r = results[v.key];
             return (
               <figure key={v.key} className="space-y-1">

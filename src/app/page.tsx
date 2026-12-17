@@ -21,6 +21,7 @@ import {
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
+import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
 import { MainAvatarView, useHasAvatarImages } from "@/components/avatar/MainAvatarView";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
@@ -95,9 +96,7 @@ export default function HomePage() {
                     Stage {progress.currentStage.stageNumber} ·{" "}
                     {progress.currentStage.name}
                   </span>
-                  <h1 className="mt-1.5 text-lg font-bold text-slate-900">
-                    {snapshot.profile.displayName}
-                  </h1>
+                  <AvatarNameEditor className="mt-1.5" />
                 </div>
 
                 {hasAvatarImages ? (

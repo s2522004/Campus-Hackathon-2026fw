@@ -37,6 +37,8 @@ export interface AvatarAppearance {
  *  - chibi          : C3 デフォルメ（2.5頭身・ミー文字風）
  *  - animated3d     : D1 3Dアニメ映画風（似ているのにかわいい中間）
  *  - chibiLikeness  : D2 似せ重視のデフォルメ（頭は控えめ、顔の形などは写真どおり）
+ *  - animated3dMatte: E1 D1 のAIらしさ（ツヤ・作り込みすぎ）を抑えたもの
+ *  - toon3d         : E2 トゥーン調3D（ゲームのような、くっきりした塗りと輪郭線）
  *  （D3 は painted で描いた画像を chibi に変換する2段階。組み合わせなので variant はない）
  */
 export type AvatarPromptVariant =
@@ -45,7 +47,9 @@ export type AvatarPromptVariant =
   | "webtoon"
   | "chibi"
   | "animated3d"
-  | "chibiLikeness";
+  | "chibiLikeness"
+  | "animated3dMatte"
+  | "toon3d";
 
 /** 理想の姿の設定画面で入力する内容 */
 export interface IdealAvatarSettings {

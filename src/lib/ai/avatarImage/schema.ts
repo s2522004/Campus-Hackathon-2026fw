@@ -32,7 +32,7 @@ export const avatarImageGenerateRequestSchema = z.object({
   referenceImage: imageDataUrl.nullable().optional(),
   templateImage: imageDataUrl.nullable().optional(),
   baseImage: imageDataUrl.nullable().optional(),
-  variant: z.enum(["template-first", "painted", "webtoon", "chibi", "animated3d", "chibiLikeness"]).default("animated3d"),
+  variant: z.enum(["template-first", "painted", "webtoon", "chibi", "animated3d", "chibiLikeness", "animated3dMatte", "toon3d"]).default("animated3d"),
 });
 
 export type AvatarImageGenerateRequestInput = z.infer<typeof avatarImageGenerateRequestSchema>;

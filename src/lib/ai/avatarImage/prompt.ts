@@ -66,6 +66,11 @@ const DIRECT_STYLES: Record<Exclude<AvatarPromptVariant, "template-first">, stri
     "Cute stylized 3D-cartoon avatar of the person in image 0, like Apple Memoji or Bitmoji: big head, simplified rounded features, smooth shading. Clearly a cartoon avatar.",
   animated3d:
     "Portrait of the person in image 0 as a character in a modern 3D animated feature film: soft stylized 3D rendering, smooth skin, slightly larger expressive eyes, stylized hair, natural head proportions. Charming and friendly, clearly a 3D cartoon character, not a photo.",
+  // E1・E2：AI 生成っぽさ（ツヤツヤの肌・作り込みすぎ・ドラマチックな照明）を抑える試作
+  animated3dMatte:
+    "Portrait of the person in image 0 as a character in a modern 3D animated feature film, with a hand-crafted, art-directed look: matte materials (no glossy or plastic skin), subtle skin texture and slight natural asymmetry, simple soft studio lighting from one side, restrained natural colors, clean simple shapes without excessive fine detail. Natural relaxed smile. Clearly a 3D cartoon character, not a photo.",
+  toon3d:
+    "Portrait of the person in image 0 as a cel-shaded 3D character, like a stylized anime-style video game: flat toon shading with two or three clear tones, crisp clean outlines, simple solid colors, no glossy highlights and no realistic textures. Natural head proportions, slightly larger eyes. Clearly a stylized game character, not a photo.",
   chibiLikeness:
     "Cute stylized 3D-cartoon avatar of the person in image 0, Memoji-like smooth shading, but with only a slightly enlarged head. Keep their real face shape, jawline, eye shape, eyebrow thickness, nose and mouth exactly like the photo, only simplified. Clearly a cartoon avatar.",
 };
