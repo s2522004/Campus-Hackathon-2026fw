@@ -4,7 +4,7 @@
 対象：3D、アバター、部屋、パートナー、着せ替え、アニメーション、統合UIの担当者  
 参照：[総合仕様](01_PRODUCT_SPEC.md)・[DB設計](02_DATABASE_DESIGN.md)・[計算仕様](03_ALGORITHMS.md)
 
-**状態：** 本書は引き継ぎ契約案。現行リポジトリに型/API/ファイルが存在することは未確認。機能方針は確定、具体パス・API名・3Dモデル・モーション仕様は暫定/未確定。実装開始前に両担当で契約を確定する。
+**状態：** 本書は引き継ぎ契約案。[P0-B の実装状況](#p0-b) を先に確認してください。機能方針は確定、具体パス・API名・3Dモデル・モーション仕様は暫定/未確定。実装開始前に両担当で契約を確定する。
 
 ## 1. 担当範囲
 
@@ -294,4 +294,45 @@ docs/
 - [ ] アセットカタログ・ライセンス・装備スロット・家具アンカーを共有
 - [ ] 既存ファイル、API、DB、テスト実行結果、未実装内容を引継ぎ時に追記
 
-現時点ではテスト/実装を行っておらず、上記は完了判定のチェックリストである。
+上記は統合完了のチェックリストです。単体テストのみでは完了にしません。
+
+## P0-B
+
+2026-12-17 · 契約 v1 レビュー用。既存画面と本番 DB は旧方式のままです。実 API の接続前に両担当で確認します。
+
+| 参照先 | 用途 |
+|---|---|
+| [共通型](../src/types/avatar-contract.ts) | AvatarGrowthData、Conditions、AvatarEvent、CompletionResponse、AvatarConfigV1、Zod 検証、受信処理 |
+| [モーション](../src/domain/avatar/animationCatalog.ts) | 許可する ID 候補と resolveAnimation |
+| [アセット](../src/domain/avatar/assetContract.ts) | AssetManifest の型。実モデルとライセンスは未登録 |
+| [モック](../src/lib/mock/avatarFixtures.ts) | scenes、completionFixtures、demoAvatar、emptyManifest |
+| [契約テスト](../tests/avatar-contract.test.mjs) | 版、所有、進化、代替モーション、取消の検証 |
+
+### 起動と受け取り例
+
+初回はルートで `npm ci`。以後は `npm run --silent demo:contract -- brush` で JSON を出力します。キーやログインは不要です。末尾には以下を指定できます。
+
+- `initial`、`task`、`brush`、`undo`、`level`、`goal`、`low`、`recovery`、`streak`、`debt`、`max`、`missingClip` はそれぞれ独立した表示例です。金額、動物、姿勢 ID は例示です。順に加算しないでください。
+- `completeResponse` と `undoResponse` は対になる実施枠応答です。出力の `example` 部分だけを受信処理に渡します。アバター設定は共通の初期値、アセットは空です。
+
+```ts
+import { createAvatarReceiver } from "@/types/avatar-contract";
+import { completionFixtures, initialGrowth } from "@/lib/mock/avatarFixtures";
+
+const receive = createAvatarReceiver(initialGrowth.userId, initialGrowth.stateVersion);
+const done = receive(completionFixtures.complete); // growth と events
+const duplicate = receive(completionFixtures.complete); // null
+const restored = receive(completionFixtures.undo); // STATE_RESTORED
+```
+
+利用者ごとに受信処理を1つ保持します。1つの版には全イベントをまとめます。重複した eventId は同じ応答内で1回、同じ版や古い版は無視します。別アカウントや不正な応答は例外になるので表示を更新せず再同期してください。認可はサーバー側で別途必要です。初回ロード時には現在の版を渡し、過去の演出は再生しません。
+
+**P3 以降の呼び出し案（未実装）**。認証済みの通信処理で `GET /api/growth` の結果を growthSchema で検証して初期表示します。次に `POST /api/occurrences/{id}/complete` へ `{ operationId, actualValue? }`、取消は `POST /api/occurrences/{id}/undo` へ新しい `{ operationId }` を送ります。同じ操作の再送時は ID を維持します。成功時だけ JSON を receive に渡します。画面では growth をそのまま反映し、events の数値は加算しません。
+
+タスク担当は共通型、モック、認証・台帳を担当し、描画担当は既存の `src/components/avatar/` を中心に作業します。既存の `src/domain/types.ts` の AvatarConfig は旧画面用です。新しい型の変更は共同レビューとします。未知の ID は契約検証で拒否し、許可済みでも未ロードなら celebrate、idle、静止表示の順で代替します。
+
+### 確認状況
+
+- `npm test` で8件成功。AV-01/03/04 は契約と純粋関数の範囲のみ。3D 実機、実ユーザー、実 DB の報酬確定と再同期は未確認です。
+- 現状のクラウド保存は account_state の JSON。P0 では SQL・認証設定を変更していません。
+- レビュー対象は契約名・版・1応答1版の扱い・エラー形式・モーション ID・装備スロット・描画側のモデルと座標です。決定前に既存の画像生成や達成率による進化を置き換えません。

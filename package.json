@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "dev:avatar": "node scripts/avatar-dev.mjs",
-    "test": "tsc -p tests/tsconfig.json && node --test tests/tasks.test.mjs",
+    "demo:contract": "tsc -p tests/tsconfig.json && node scripts/avatar-contract.mjs",
+    "test": "tsc -p tests/tsconfig.json && node --test tests/tasks.test.mjs tests/avatar-contract.test.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
