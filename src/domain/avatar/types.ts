@@ -1,0 +1,112 @@
+/**
+ * アバター生成・進化機能（担当B）の型定義。
+ *
+ * 進化段階そのものは src/domain/progression/rules.ts の PROGRESSION_CONFIG.evolutionStages を使う。
+ * ここでは「理想の姿の設定」と「段階ごとの AI 生成画像」を扱う。
+ */
+import type { AvatarConfig } from "@/domain/types";
+
+/** AI 生成画像の絵柄 */
+export type AvatarImageStyle = "portrait" | "realistic" | "anime" | "chibi";
+
+export type AvatarImageProviderName = "cloudflare" | "gemini" | "openai" | "local-mock";
+
+/** 肌の色。photo = 写真に合わせる */
+export type AvatarSkinTone = "photo" | "fair" | "light" | "medium" | "tan" | "deep";
+/** 髪の色。photo = 写真に合わせる */
+export type AvatarHairColor = "photo" | "black" | "darkBrown" | "brown" | "blonde" | "red" | "gray";
+/** メガネ。photo = 写真に合わせる */
+export type AvatarGlasses = "photo" | "on" | "off";
+
+/**
+ * 見た目の調整。既定はすべて写真に合わせ、自分らしさを出したい人だけ変える。
+ * （テンプレート方式：輪郭・体・服はテンプレート、顔のパーツと髪は写真から）
+ */
+export interface AvatarAppearance {
+  skinTone: AvatarSkinTone;
+  hairColor: AvatarHairColor;
+  glasses: AvatarGlasses;
+}
+
+/**
+ * 画像の作り方（開発中の比較用）
+ *  - template-first : image 0 = テンプレート, image 1 = 写真（既定）
+ *  以下はテンプレートを使わず、写真から直接描く（イラストらしさの強さ違い）
+ *  - painted        : C1 厚塗りイラスト（写真に近い）
+ *  - webtoon        : C2 Web漫画風（線画＋アニメ塗り）
+ *  - chibi          : C3 デフォルメ（2.5頭身・ミー文字風）
+ *  - animated3d     : D1 3Dアニメ映画風（似ているのにかわいい中間）
+ *  - chibiLikeness  : D2 似せ重視のデフォルメ（頭は控えめ、顔の形などは写真どおり）
+ *  （D3 は painted で描いた画像を chibi に変換する2段階。組み合わせなので variant はない）
+ */
+export type AvatarPromptVariant =
+  | "template-first"
+  | "painted"
+  | "webtoon"
+  | "chibi"
+  | "animated3d"
+  | "chibiLikeness";
+
+/** 理想の姿の設定画面で入力する内容 */
+export interface IdealAvatarSettings {
+  /** 今の自分の見た目（3D アバター設定に加えて自由記述で補足） */
+  currentDescription: string;
+  /** 目標を達成した「理想の自分」 */
+  idealDescription: string;
+  /** テンプレート方式では使わない（絵柄はテンプレートで決まる）。以前のデータとの互換のため残す */
+  style: AvatarImageStyle;
+  /** 見た目の調整（未設定 = すべて写真に合わせる） */
+  appearance?: AvatarAppearance;
+  updatedAt: string;
+}
+
+/** 進化段階ごとに生成した画像 */
+export interface AvatarStageImage {
+  /** EvolutionStageDefinition.id（seedling / challenger / achiever / master） */
+  stageId: string;
+  /** 圧縮済みの data URL（localStorage 保存用） */
+  dataUrl: string;
+  provider: AvatarImageProviderName;
+  prompt: string;
+  /** どの作り方で作ったか（未設定 = 作り方を記録する前の古い画像） */
+  variant?: AvatarPromptVariant;
+  createdAt: string;
+}
+
+/** アバター機能がブラウザに保存するデータ一式 */
+export interface AvatarStudioData {
+  version: 1;
+  ideal: IdealAvatarSettings | null;
+  /** 本人写真（任意・圧縮済み data URL）。端末内にのみ保存し、生成時だけ API に送る */
+  referencePhoto: string | null;
+  /** stageId → 画像 */
+  images: Record<string, AvatarStageImage>;
+}
+
+/** POST /api/avatar/generate のリクエスト */
+export interface AvatarImageGenerateRequest {
+  stageId: string;
+  style: AvatarImageStyle;
+  /** 3D アバターの見た目設定（AI 画像の見た目を 3D アバターと揃えるため） */
+  avatarConfig: AvatarConfig;
+  currentDescription: string;
+  idealDescription: string;
+  appearance: AvatarAppearance;
+  /** 本人の顔写真（顔を切り抜き済み）。data URL */
+  referenceImage?: string | null;
+  /** その段階のテンプレート画像（public/avatar-templates）。template-first のときだけ使う。data URL */
+  templateImage?: string | null;
+  /** 段階をまたいで同じキャラクターに見せるための、段階1で描いた画像（段階2〜4で使う）。data URL */
+  baseImage?: string | null;
+  /** 画像の作り方（省略時 template-first） */
+  variant?: AvatarPromptVariant;
+}
+
+/** POST /api/avatar/generate のレスポンス */
+export interface AvatarImageGenerateResponse {
+  stageId: string;
+  /** 生成画像の data URL（未圧縮） */
+  imageDataUrl: string;
+  prompt: string;
+  provider: AvatarImageProviderName;
+}

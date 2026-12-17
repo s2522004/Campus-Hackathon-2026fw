@@ -22,7 +22,9 @@ import {
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
-import { AvatarCanvas } from "@/components/avatar/AvatarCanvas";
+import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
+import { MainAvatarView, useHasAvatarImages } from "@/components/avatar/MainAvatarView";
+import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
 
 export default function HomePage() {
@@ -30,6 +32,7 @@ export default function HomePage() {
     snapshot,
     isHydrated,
     progress,
+    evolution,
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
@@ -38,6 +41,7 @@ export default function HomePage() {
   } = useGoalStore();
 
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const hasAvatarImages = useHasAvatarImages();
 
   const goalMap = useMemo(() => {
     return new Map(snapshot.goals.map((g) => [g.id, g]));
@@ -104,21 +108,34 @@ export default function HomePage() {
                   </h1>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsCustomizerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
-                >
-                  <Palette className="h-3.5 w-3.5 text-indigo-600" />
-                  見た目を変える
-                </button>
+                {hasAvatarImages ? (
+                  // AI画像の見た目（肌・髪の色・メガネ）は理想の姿の設定画面で変えて作り直す
+                  <Link
+                    href="/avatar/ideal#appearance"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-indigo-600" />
+                    見た目を変える
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomizerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-indigo-600" />
+                    見た目を変える
+                  </button>
+                )}
               </div>
 
-              <AvatarCanvas
+              <MainAvatarView
                 avatarConfig={snapshot.profile.avatarConfig}
                 stage={progress.currentStage}
                 celebrationTrigger={celebration?.id ?? 0}
               />
+              <AvatarCompanion />
+              <AvatarRefreshNotice className="mb-4" />
             </div>
 
             <div className="space-y-4 border-t border-slate-100 p-5">
@@ -155,8 +172,8 @@ export default function HomePage() {
                 <p className="mt-0.5">{progress.currentStage.description}</p>
                 {progress.nextStage && (
                   <p className="mt-1.5 font-medium text-indigo-600">
-                    次の進化「{progress.nextStage.name}」まであと{" "}
-                    {Math.max(1, progress.nextStage.minLevel - progress.level)} レベル！
+                    目標達成率 {Math.floor(evolution.achievementRate)}%：次の進化「{progress.nextStage.name}」まであと{" "}
+                    {Math.max(1, Math.ceil(progress.nextStage.minAchievementRate - evolution.achievementRate))}%！
                   </p>
                 )}
               </div>
@@ -164,7 +181,7 @@ export default function HomePage() {
               {/* 進化段階ロードマップ */}
               <div className="grid grid-cols-4 gap-1.5 pt-1">
                 {PROGRESSION_CONFIG.evolutionStages.map((s) => {
-                  const unlocked = progress.level >= s.minLevel;
+                  const unlocked = s.stageNumber <= progress.currentStage.stageNumber;
                   return (
                     <div
                       key={s.id}
@@ -174,7 +191,7 @@ export default function HomePage() {
                           : "border-slate-100 bg-slate-50 text-slate-400"
                       }`}
                     >
-                      <div>Lv.{s.minLevel}+</div>
+                      <div>{s.minAchievementRate}%+</div>
                       <div className="truncate">{s.name}</div>
                     </div>
                   );
