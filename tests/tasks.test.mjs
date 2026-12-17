@@ -6,7 +6,7 @@ import { isTaskForToday, isTaskCompletedInCurrentPeriod as completed } from "../
 
 process.env.TZ = "Asia/Tokyo";
 
-test("達成と取り消しで全段階を往復する", () => {
+test("旧レベル計算のEXP境界と取り消しを確認する", () => {
   let state = createAvatarDemoSnapshot();
   const totals = [20, 35, 65, 160, 430, 700, 1020, 1340, 1660, 1980];
   const stages = [1, 1, 1, 2, 2, 3, 3, 3, 3, 4];
@@ -52,4 +52,39 @@ test("報酬変更後も元の獲得額だけを戻し、達成済み目標へ�
   assert.equal(undone.profile.totalExp, 20);
   undone.goals[0].status = "completed";
   assert.equal(toggle(undone, id).nextSnapshot, undone);
+});
+
+test("タスクと画像を分離移行し、新しい保存を優先する", async (t) => {
+  const old = "goal_evolution_avatar_v1";
+  const key = "goal_evolution_avatar_tasks_v2";
+  const storage = new Map();
+  const initial = JSON.stringify(createAvatarDemoSnapshot());
+  const picture = JSON.stringify({ version: 1, images: {}, referencePhoto: "demo" });
+  // Run the compiled repository in isolation with demo flags, without browser storage.
+  const { createRequire } = await import("node:module");
+  const require = createRequire(import.meta.url);
+  const path = require.resolve("../out/tests/lib/storage/localRepository.js");
+  t.mock.method(globalThis, "fetch", () => { throw Error("unexpected network"); });
+  const env = process.env;
+  const original = require.cache[path];
+  t.after(() => {
+    process.env = env;
+    delete globalThis.window;
+    require.cache[path] = original;
+  });
+  process.env = { ...env, NODE_ENV: "development", NEXT_PUBLIC_AVATAR_DEMO: "1" };
+  globalThis.window = { localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k,v) => storage.set(k,v) } };
+  delete require.cache[path];
+  const repo = require(path);
+  storage.set(old, initial);
+  assert.deepEqual(repo.loadSnapshot(), JSON.parse(initial));
+  assert.equal(storage.get(key), initial);
+  const fresh = repo.resetSnapshot();
+  assert.equal(storage.get(old), initial);
+  assert.deepEqual(repo.loadSnapshot(), fresh);
+  storage.delete(key);
+  storage.set(old, picture);
+  assert.equal(repo.loadSnapshot().tasks.length, 9);
+  repo.resetSnapshot();
+  assert.equal(storage.get(old), picture);
 });

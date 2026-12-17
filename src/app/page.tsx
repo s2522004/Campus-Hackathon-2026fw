@@ -73,7 +73,7 @@ export default function HomePage() {
       {avatarDemo && (
         <aside className="rounded-2xl bg-indigo-50 px-5 py-3 text-sm text-indigo-950">
           <strong>アバター動作確認用 · 合計 {progress.totalExp} EXP</strong>
-          <p>上から順にタスクを完了すると、160・700・1980 EXP で進化します。目標一覧の「初期データに戻す」でやり直せます。</p>
+          <p>旧仕様デモでは目標達成率が25・50・80%に達すると進化します。目標一覧の「初期データに戻す」でやり直せます。</p>
         </aside>
       )}
       {/* タスク達成・レベルアップ・進化通知バナー */}

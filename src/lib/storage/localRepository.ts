@@ -13,7 +13,8 @@ import { getCurrentPeriodKey } from "../../domain/tasks/schedule";
 
 export const avatarDemo = process.env.NODE_ENV === "development" &&
   process.env.NEXT_PUBLIC_AVATAR_DEMO === "1";
-const STORAGE_KEY = avatarDemo ? "goal_evolution_avatar_v1" : "goal_evolution_mvp_v1";
+const LEGACY_SHARED_KEY = "goal_evolution_avatar_v1";
+const STORAGE_KEY = avatarDemo ? "goal_evolution_avatar_tasks_v2" : "goal_evolution_mvp_v1";
 
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   skinColor: "#f5cba7",
@@ -117,10 +118,10 @@ export function createAvatarDemoSnapshot(): AppDataSnapshot {
   goal.description = "上から順に完了し、進化したら逆順に取り消してみましょう。";
   data.milestones = [];
   const template = data.tasks[0];
-  // Starting at 20 EXP, reach 60, 160, 700 and 1980 without exceeding 500 per task.
+  // Legacy demo: stage thresholds at 3, 5 and 8 of 9 tasks.
   const rewards = [15, 30, 95, 270, 270, 320, 320, 320, 320];
   const labels = ["通常の達成", "レベルアップ", "進化 ②", "トレーニング", "進化 ③",
-    "チャレンジ 1", "チャレンジ 2", "チャレンジ 3", "進化 ④"];
+    "チャレンジ 1", "チャレンジ 2", "進化 ④", "全件達成"];
   data.tasks = rewards.map((expReward, i) => ({
     ...template, id: createId("task"), milestoneId: null,
     title: labels[i], description: "", frequencyType: "once", expReward,
@@ -136,6 +137,18 @@ export function loadSnapshot(): AppDataSnapshot {
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
+    // The old key can contain a portrait instead. Never write or delete it here.
+    if (avatarDemo && raw === null) {
+      const old = window.localStorage.getItem(LEGACY_SHARED_KEY);
+      if (old) {
+        const data = JSON.parse(old);
+        if (data?.profile?.id && !("images" in data) && !("referencePhoto" in data) &&
+            [data.goals, data.tasks, data.milestones, data.taskLogs, data.expLogs].every(Array.isArray)) {
+          saveSnapshot(data);
+          return data;
+        }
+      }
+    }
     if (!raw) {
       const initial = freshLocalData();
       saveSnapshot(initial);
