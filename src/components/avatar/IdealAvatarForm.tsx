@@ -31,7 +31,7 @@ interface IdealAvatarFormProps {
 /**
  * 理想の姿の設定フォーム。
  * 本人写真（任意・カメラ撮影 or 画像選択）・見た目の調整・今の見た目・理想の姿を入力し、全進化段階の画像を生成する。
- * 絵柄と背景は全員共通（3Dアニメ映画風）、服装は進化段階ごと、顔と髪は写真に合わせる。
+ * 絵柄と背景は全員共通（ツヤを抑えた3Dアニメ映画風）、服装は進化段階ごと、顔と髪は写真に合わせる。
  */
 export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormProps) {
   const studio = useAvatarStudio();
