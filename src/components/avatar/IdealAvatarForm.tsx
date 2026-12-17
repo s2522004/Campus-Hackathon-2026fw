@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- data URL のプレビューを表示するため */
 import React, { useState, type ChangeEvent, type FormEvent } from "react";
-import { Camera, ImagePlus, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { AvatarConfig } from "@/domain/types";
 import type { AvatarAppearance } from "@/domain/avatar/types";
 import {
@@ -31,7 +31,7 @@ interface IdealAvatarFormProps {
 /**
  * 理想の姿の設定フォーム。
  * 本人写真（任意・カメラ撮影 or 画像選択）・見た目の調整・今の見た目・理想の姿を入力し、全進化段階の画像を生成する。
- * 絵柄と背景は全員共通（ツヤを抑えた3Dアニメ映画風）、服装は進化段階ごと、顔と髪は写真に合わせる。
+ * 絵柄と背景は全員共通（ツヤを抑えた3D）、服装は進化段階ごと、顔と髪は写真に合わせる。
  */
 export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormProps) {
   const studio = useAvatarStudio();
@@ -106,15 +106,18 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
   const error = formError ?? generationError;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      onSubmit={handleSubmit}
+      className="divide-y divide-slate-100 [&>*]:py-6 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
+    >
       {/* 本人写真 */}
-      <section className="space-y-2">
-        <h2 className="text-sm font-bold text-slate-800">あなたの写真（任意）</h2>
-        <p className="text-xs text-slate-500">
-          あなたの顔写真から、3Dアニメ映画のキャラクターのようなアバターを作ります。カメラで顔を撮影するか写真を選んでください（顔の部分を自動で切り抜きます）。写真はこの端末にのみ保存され、画像生成のときだけ画像生成AIのサービスに送信されます。
+      <section className="space-y-3">
+        <StepTitle step={1}>あなたの写真</StepTitle>
+        <p className="text-sm leading-relaxed text-slate-600">
+          顔写真をもとに、あなたに似たアバターを作ります。顔の部分は自動で切り抜きます。
         </p>
         <div className="flex items-center gap-4">
-          <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 text-xs text-slate-400">
+          <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 text-sm text-slate-400">
             {isProcessingPhoto ? (
               <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
             ) : photo ? (
@@ -128,13 +131,13 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
               type="button"
               onClick={() => setCameraOpen(true)}
               disabled={cameraOpen}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              <Camera className="h-3.5 w-3.5" />
+              <Camera className="h-4 w-4" />
               カメラで撮影
             </button>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-              <ImagePlus className="h-3.5 w-3.5" />
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+              <ImagePlus className="h-4 w-4" />
               写真を選ぶ
               <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={handlePhotoChange} />
             </label>
@@ -145,7 +148,7 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
                   setPhoto(null);
                   setPhotoNotice(null);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600"
+                className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-red-600"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 写真を削除
@@ -153,15 +156,20 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
             )}
           </div>
         </div>
-        {photoNotice && <p className="text-xs text-amber-700">{photoNotice}</p>}
+        {photoNotice && <p className="text-sm text-amber-700">{photoNotice}</p>}
+        <p className="flex items-start gap-1.5 text-xs text-slate-500">
+          <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-600" />
+          写真はこの端末にだけ保存され、画像を作るときだけ AI に送られます。
+        </p>
         {cameraOpen && <CameraCapture onCapture={handleCameraCapture} onClose={() => setCameraOpen(false)} />}
       </section>
 
       {/* 見た目の調整（既定はすべて写真に合わせる） */}
       <fieldset id="appearance" className="scroll-mt-24 space-y-3">
-        <legend className="text-sm font-bold text-slate-800">見た目の調整（任意）</legend>
-        <p className="text-xs text-slate-500">
-          ふだんは写真に合わせて自動で決まります。自分らしさを出したいところだけ変えてください。
+        <legend className="sr-only">見た目の調整</legend>
+        <StepTitle step={2}>見た目の調整</StepTitle>
+        <p className="text-sm leading-relaxed text-slate-600">
+          ふだんは写真に合わせて決まります。変えたいところだけ選んでください。
         </p>
         <SwatchPicker
           label="肌の色"
@@ -176,14 +184,14 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
           onChange={(hairColor) => setAppearance((a) => ({ ...a, hairColor }))}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <span className="w-14 text-xs font-semibold text-slate-700">メガネ</span>
+          <span className="w-16 text-sm font-semibold text-slate-700">メガネ</span>
           {AVATAR_GLASSES_OPTIONS.map((o) => (
             <button
               key={o.value}
               type="button"
               onClick={() => setAppearance((a) => ({ ...a, glasses: o.value }))}
               aria-pressed={appearance.glasses === o.value}
-              className={`rounded-full border px-3 py-1 text-xs ${
+              className={`rounded-full border px-3 py-1 text-sm ${
                 appearance.glasses === o.value
                   ? "border-indigo-600 bg-indigo-50 font-semibold text-indigo-700"
                   : "border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -196,11 +204,13 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
       </fieldset>
 
       {/* 今の見た目 */}
-      <section className="space-y-2">
-        <label htmlFor="currentDescription" className="text-sm font-bold text-slate-800">
-          今のあなたの見た目（補足）
-        </label>
-        <p className="text-xs text-slate-500">顔のパーツや髪型は写真から読み取ります。写真で伝わりにくい特徴があれば書いてください。</p>
+      <section className="space-y-3">
+        <StepTitle step={3} htmlFor="currentDescription">
+          今のあなたの見た目
+        </StepTitle>
+        <p className="text-sm leading-relaxed text-slate-600">
+          写真で伝わりにくい特徴があれば書いてください。なければ空欄で大丈夫です。
+        </p>
         <textarea
           id="currentDescription"
           value={currentDescription}
@@ -208,15 +218,18 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
           rows={3}
           maxLength={1000}
           placeholder="例：たれ目、太めの眉、前髪は右分け"
-          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
         />
       </section>
 
       {/* 理想の姿 */}
-      <section className="space-y-2">
-        <label htmlFor="idealDescription" className="text-sm font-bold text-slate-800">
-          目標を達成したときの「理想の自分」
-        </label>
+      <section className="space-y-3">
+        <StepTitle step={4} htmlFor="idealDescription" required>
+          理想の自分
+        </StepTitle>
+        <p className="text-sm leading-relaxed text-slate-600">
+          目標を達成したとき、どんな姿になっていたいかを書いてください。最後の段階のアバターになります。
+        </p>
         <textarea
           id="idealDescription"
           value={idealDescription}
@@ -225,7 +238,7 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
           maxLength={1000}
           required
           placeholder="例：引き締まった体型で、自信のある笑顔。おしゃれな服を着こなしている"
-          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base focus:border-indigo-500 focus:outline-none sm:text-sm"
         />
         <div className="flex flex-wrap gap-1.5">
           {IDEAL_AVATAR_EXAMPLES.map((ex) => (
@@ -233,7 +246,7 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
               key={ex.label}
               type="button"
               onClick={() => setIdealDescription((v) => (v ? `${v}\n${ex.text}` : ex.text))}
-              className="rounded-full border border-slate-200 px-2.5 py-1 text-[11px] text-slate-600 hover:bg-slate-50"
+              className="rounded-full border border-slate-200 px-3 py-1 text-xs text-slate-600 hover:bg-slate-50"
             >
               ＋ {ex.label}の例
             </button>
@@ -241,26 +254,55 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
         </div>
       </section>
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <div className="space-y-3">
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-      <button
-        type="submit"
-        disabled={isGenerating || isProcessingPhoto || !idealDescription.trim()}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-      >
-        {isGenerating ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            「{generatingStage?.name}」を生成中…（{(progress?.done ?? 0) + 1} / {progress?.total}）
-          </>
-        ) : (
-          <>
-            <Sparkles className="h-4 w-4" />
-            保存して進化段階のアバターを生成
-          </>
-        )}
-      </button>
+        <button
+          type="submit"
+          disabled={isGenerating || isProcessingPhoto || !idealDescription.trim()}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+        >
+          {isGenerating ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />「{generatingStage?.name}」を生成中…（
+              {(progress?.done ?? 0) + 1} / {progress?.total}）
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              保存してアバターを作る
+            </>
+          )}
+        </button>
+        <p className="text-center text-xs text-slate-500">4段階分の画像を作るので、少し時間がかかります</p>
+      </div>
     </form>
+  );
+}
+
+/** 番号つきの見出し（htmlFor があれば入力欄のラベルになる） */
+function StepTitle({
+  step,
+  htmlFor,
+  required,
+  children,
+}: {
+  step: number;
+  htmlFor?: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  const Tag = htmlFor ? "label" : "h2";
+  return (
+    <Tag htmlFor={htmlFor} className="flex items-center gap-2 text-base font-bold text-slate-900">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
+        {step}
+      </span>
+      {children}
+      {required && (
+        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600">必須</span>
+      )}
+    </Tag>
   );
 }
 
@@ -278,12 +320,12 @@ function SwatchPicker<T extends string>({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="w-14 text-xs font-semibold text-slate-700">{label}</span>
+      <span className="w-16 text-sm font-semibold text-slate-700">{label}</span>
       <button
         type="button"
         onClick={() => onChange("photo")}
         aria-pressed={value === "photo"}
-        className={`rounded-full border px-3 py-1 text-xs ${
+        className={`rounded-full border px-3 py-1 text-sm ${
           value === "photo"
             ? "border-indigo-600 bg-indigo-50 font-semibold text-indigo-700"
             : "border-slate-200 text-slate-600 hover:bg-slate-50"

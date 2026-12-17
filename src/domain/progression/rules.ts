@@ -58,11 +58,11 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
     {
       id: "seedling",
       stageNumber: 1,
-      name: "ビギナー",
+      name: "新人",
       title: "はじめの一歩",
       minLevel: 1,
       minAchievementRate: 0,
-      description: "目標に向けて動き始めたばかりの状態。小さな積み重ねが力になります。",
+      description: "目標に向けて動き始めたばかり。小さな積み重ねが、これからの力になります。",
       visualTraits: {
         auraColor: "#38bdf8",
         auraIntensity: 0.15,
@@ -75,11 +75,11 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
     {
       id: "challenger",
       stageNumber: 2,
-      name: "チャレンジャー",
-      title: "継続の芽生え",
+      name: "中堅",
+      title: "続ける力がついてきた",
       minLevel: 3,
       minAchievementRate: 25,
-      description: "日々の習慣が定着し、オーラと装備が変化した進化段階です。",
+      description: "毎日の行動が習慣になってきた姿。身なりも少しずつ整ってきました。",
       visualTraits: {
         auraColor: "#34d399",
         auraIntensity: 0.4,
@@ -92,11 +92,11 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
     {
       id: "achiever",
       stageNumber: 3,
-      name: "アチーバー",
-      title: "成長の証",
+      name: "エース",
+      title: "頼られる存在に",
       minLevel: 6,
       minAchievementRate: 50,
-      description: "確かな実績を積み上げた姿。周囲に光のオーブが舞い始めます。",
+      description: "確かな成果を積み上げた姿。まわりからも一目置かれるようになりました。",
       visualTraits: {
         auraColor: "#a78bfa",
         auraIntensity: 0.7,
@@ -109,11 +109,11 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
     {
       id: "master",
       stageNumber: 4,
-      name: "エボリューションマスター",
-      title: "目標を体現する者",
+      name: "プロフェッショナル",
+      title: "理想の自分になった",
       minLevel: 10,
       minAchievementRate: 80,
-      description: "継続の達人。黄金のクラウンと強いオーラをまとった最終進化形態です。",
+      description: "続けてきた努力が実を結んだ、理想の自分。最後の段階です。",
       visualTraits: {
         auraColor: "#fbbf24",
         auraIntensity: 1.0,

@@ -23,9 +23,9 @@ export default function IdealAvatarPage() {
         アバター画面へ戻る
       </Link>
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h1 className="text-lg font-bold text-slate-900">理想の姿を設定</h1>
-        <p className="mb-6 mt-1 text-xs text-slate-500">
-          タスクを達成してレベルが上がるほど、アバターが「今の自分」から「理想の姿」へ進化していきます。
+        <h1 className="text-xl font-bold text-slate-900">理想の姿を設定</h1>
+        <p className="mb-6 mt-2 text-sm leading-relaxed text-slate-600">
+          あなたの写真と「理想の自分」から、AI が4段階のアバターを作ります。目標を達成していくと、アバターが理想の姿へ進化します。
         </p>
         <IdealAvatarForm avatarConfig={snapshot.profile.avatarConfig} onCompleted={() => router.push("/avatar")} />
       </div>
