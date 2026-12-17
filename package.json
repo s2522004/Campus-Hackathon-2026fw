@@ -9,9 +9,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "avatar:templates": "node --env-file=.env.local scripts/generate-avatar-templates.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.475.0",
     "next": "^15.2.4",
