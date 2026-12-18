@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-for (const [mode, flag, expected] of [["development","1",true],["development","0",false],["production","1",false]]) {
+for (const [mode, flag] of [["development","1"],["development","0"],["production","0"],["production","1"]]) {
   test(`認証ポリシー ${mode} / DEV_EMAIL=${flag}`, () => {
     const response = execFileSync(process.execPath, ["-e", `
       const { acceptsUser } = require("./out/tests/lib/supabase/authPolicy.js");
@@ -11,7 +11,7 @@ for (const [mode, flag, expected] of [["development","1",true],["development","0
         {...user, email_confirmed_at:undefined}, {app_metadata:{provider:"google"}},
         {app_metadata:{provider:"other"}}].map(acceptsUser)));
     `], { env: { NODE_ENV: mode, NEXT_PUBLIC_DEV_EMAIL: flag } });
-    assert.deepEqual(JSON.parse(response), [false, expected, false, false, true, false]);
+    assert.deepEqual(JSON.parse(response), [false, true, false, false, true, false]);
   });
 }
 

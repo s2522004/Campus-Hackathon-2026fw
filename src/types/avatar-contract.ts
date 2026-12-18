@@ -19,7 +19,7 @@ export const growthSchema = z.object({
   totalExp: count, level: count.min(1).max(100), currentLevelExp: count,
   nextLevelExp: count.positive().nullable(), remainingToNext: count.positive().nullable(),
   coins: count, coinDebt: count, completedTaskCount: count, completedGoalCount: count,
-  currentStreak: count, conditions, goalConditions: z.record(score).readonly(),
+  currentStreak: count, conditions, goalConditions: z.record(z.string(), score).readonly(),
   unlockedEvolutionIds: ids, equippedEvolutionIds: ids,
   unlockedItemIds: ids, equippedItemIds: ids,
 }).strict().refine(g => g.level === 100

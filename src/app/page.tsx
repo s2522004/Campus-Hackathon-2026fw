@@ -1,5 +1,6 @@
 "use client";
 
+import { FlowerSeal, JournalDate } from "@/components/journal/JournalDate";
 import { streakLabel } from "@/domain/progression/streak";
 import { canUndo } from "@/domain/tasks/records";
 import { ConditionPanel } from "@/components/goals/ConditionPanel";
@@ -10,7 +11,6 @@ import { localDemo } from "@/lib/supabase/client";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2,
   Circle,
   Palette,
   Plus,
@@ -25,6 +25,7 @@ import {
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
+// import { partnerView } from "@/domain/avatar/partner";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
 import { useHasAvatarImages } from "@/components/avatar/MainAvatarView";
@@ -65,6 +66,7 @@ export default function HomePage() {
     (task.kind === "habit" || goalMap.get(task.goalId ?? "")?.status === "active") &&
     isTaskForToday(task, snapshot.taskLogs)
   ).sort((a,b) => priorityRank(goalMap.get(a.goalId ?? "")?.priority) - priorityRank(goalMap.get(b.goalId ?? "")?.priority));
+  // const partner = partnerView(snapshot.partner);
   const { slots: todaysTasks, done: completedTodayCount } = slotProgress(scheduled, snapshot.taskLogs);
 
   if (!isHydrated) {
@@ -77,6 +79,8 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
+      <JournalDate today={today} logs={snapshot.taskLogs} userId={snapshot.profile.id}
+        total={todaysTasks.length} done={completedTodayCount} />
       {avatarDemo && (
         <aside className="rounded-2xl bg-indigo-50 px-5 py-3 text-sm text-indigo-950">
           <strong>アバター動作確認用 · 合計 {progress.totalExp} EXP</strong>
@@ -85,7 +89,7 @@ export default function HomePage() {
       )}
       {/* タスク達成・レベルアップ・進化通知バナー */}
       {celebration && (
-        <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3.5 text-white shadow-md">
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-600 px-5 py-3.5 text-white shadow-md">
           <div className="flex items-center gap-3">
             <Trophy className="h-5 w-5 shrink-0 text-amber-300" />
             <p className="text-sm font-bold sm:text-base">{celebration.message}</p>
@@ -102,11 +106,11 @@ export default function HomePage() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
         {/* 左カラム：3Dアバター＆成長ステータス */}
-        <section className="space-y-4 lg:col-span-5">
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <div className="relative bg-gradient-to-b from-indigo-50 via-slate-50 to-white px-5 pt-5">
-              <div className="flex items-center justify-between">
-                <div>
+        <section className="min-w-0 space-y-4 lg:col-span-5">
+          <div className="journal-page overflow-hidden">
+            <div className="relative bg-indigo-50 px-5 pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
                   <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
                     Stage {progress.currentStage.stageNumber} ·{" "}
                     {progress.currentStage.name}
@@ -118,7 +122,7 @@ export default function HomePage() {
                   // AI画像の見た目（肌・髪の色・メガネ）は理想の姿の設定画面で変えて作り直す
                   <Link
                     href="/avatar/ideal#appearance"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
                   >
                     <Palette className="h-3.5 w-3.5 text-indigo-600" />
                     見た目を変える
@@ -127,7 +131,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={() => setIsCustomizerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
                   >
                     <Palette className="h-3.5 w-3.5 text-indigo-600" />
                     見た目を変える
@@ -167,7 +171,7 @@ export default function HomePage() {
 
               <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500"
+                  className="h-full rounded-full bg-indigo-600 transition-all duration-500"
                   style={{ width: `${progress.progressPercent}%` }}
                 />
               </div>
@@ -210,7 +214,7 @@ export default function HomePage() {
         </section>
 
         {/* 右カラム：今日のタスク＆目標一覧 */}
-        <section className="space-y-6 lg:col-span-7">
+        <section className="min-w-0 space-y-6 lg:col-span-7">
           {streak && <section className="rounded-3xl border border-teal-200 bg-teal-50 p-5 text-teal-950">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-bold">全体の連続記録</h2>
@@ -224,15 +228,14 @@ export default function HomePage() {
             <p className="mt-1 text-xs leading-5">{streak.day} の集計です。週内自由枠と休息・スキップは全達成の対象外です。単発は期限日のみ対象です。</p>
           </section>}
           {/* 今日取り組むべきタスク */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3">
+          <div id="today-tasks" tabIndex={-1} className="journal-page p-4 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="journal-title text-xl font-bold text-indigo-900">
                   今日やること
                 </h2>
                 <p className="text-xs text-slate-500">
-                  できたタスクをタップして経験値を獲得しよう（{completedTodayCount} /{" "}
-                  {todaysTasks.length} 完了）
+                  {todaysTasks.length}件のうち {completedTodayCount}件完了
                 </p>
               </div>
               <Link
@@ -244,12 +247,20 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <Link href="/coach" className="mb-3 block rounded-xl bg-indigo-50 p-3 text-sm font-semibold text-indigo-800">パートナーに相談する →</Link>
-            <Link href="/habits" className="mb-4 block rounded-xl bg-teal-50 p-3 text-sm font-semibold text-teal-800">日常習慣の登録・管理と達成履歴 →</Link>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 border-y border-dashed border-indigo-200 py-1 text-sm font-semibold text-indigo-800">
+            {/* 審査版では非表示
+            <Link href="/coach" className="min-w-0 py-3 hover:underline">
+              {partner ? <><span className="block break-words">{partner.icon} {partner.name}に相談する →</span>
+                <span className="mt-1 block font-normal">{completedTodayCount ? partner.voice.praise : partner.voice.greeting}</span></>
+                : "パートナーに相談する →"}
+            </Link>
+            */}
+            <Link href="/habits" className="py-3 hover:underline">習慣を管理する →</Link>
+            </div>
             {exceptions.length > 0 && <section className="mb-4 rounded-xl bg-slate-50 p-3 text-sm">
               <h3 className="font-semibold">今日お休みする予定</h3>
               {exceptions.map(({ task, slot, reason }) => <div className="mt-2 flex items-center justify-between gap-2" key={task.id + slot.key}>
-                <span>{reason === "rest" ? "休息" : "スキップ"} · {task.title} {slot.label}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{reason === "rest" ? "休息" : "スキップ"} · {task.title} {slot.label}</span>
                 <button className="shrink-0 p-2 font-semibold text-indigo-700" onClick={() => changeException(task.id, slot.key, today, null)}>戻す</button>
               </div>)}
             </section>}
@@ -282,17 +293,17 @@ export default function HomePage() {
                         onClick={() => toggleTaskComplete(task.id, slot.key)}
                         className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
                           completed
-                            ? "border-emerald-200 bg-emerald-50/70"
+                            ? "border-indigo-200 bg-indigo-50"
                             : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/30"
                         }`}
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex min-w-0 items-start gap-2">
                           {completed ? (
-                            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                            <span className="shrink-0"><FlowerSeal small /></span>
                           ) : (
                             <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" />
                           )}
-                          <div>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
                             <p
                               className={`text-sm font-semibold ${
                                 completed
@@ -308,7 +319,7 @@ export default function HomePage() {
                                 {task.kind === "habit" && "習慣 · "}{scheduleLabel(task)} {slot.label}
                               </span>
                               {parentGoal && (
-                                <span className="truncate max-w-[200px]">
+                                <span className="truncate max-w-full">
                                   目標: {parentGoal.title}
                                 </span>
                               )}
@@ -319,7 +330,7 @@ export default function HomePage() {
                         <span
                           className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
                             completed
-                              ? "bg-emerald-100 text-emerald-700"
+                              ? "bg-indigo-100 text-indigo-700"
                               : "bg-indigo-50 text-indigo-700"
                           }`}
                         >
@@ -327,8 +338,8 @@ export default function HomePage() {
                         </span>
                       </button>
                       {!completed && <div className="flex justify-end gap-3 px-2 text-xs text-slate-600">
-                        <button className="py-2" onClick={() => changeException(task.id, slot.key, today, "rest")}>今日は休息</button>
-                        <button className="py-2" onClick={() => changeException(task.id, slot.key, today, "skip")}>スキップ</button>
+                        <button className="min-h-11 px-2" onClick={() => changeException(task.id, slot.key, today, "rest")}>今日は休息</button>
+                        <button className="min-h-11 px-2" onClick={() => changeException(task.id, slot.key, today, "skip")}>スキップ</button>
                       </div>}
                     </li>
                   );
@@ -340,17 +351,17 @@ export default function HomePage() {
           {undoable.length > 0 && <details className="rounded-2xl bg-white p-5">
             <summary className="cursor-pointer font-semibold">今日の達成記録（{undoable.length}件）</summary>
             {undoable.map(log => <div key={log.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
-              <span>{snapshot.tasks.find(t => t.id === log.taskId)?.title} {log.slotLabel}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{snapshot.tasks.find(t => t.id === log.taskId)?.title} {log.slotLabel}
                 {log.target && <strong>　{log.actual} {log.target.unit}</strong>}　+{log.expEarned} EXP</span>
               <button className="shrink-0 p-2 text-indigo-700" onClick={() => toggleTaskComplete(log.taskId, log.periodKey)}>取り消す</button>
             </div>)}
           </details>}
           {snapshot.expLogs.some(l => l.coinDelta !== undefined) && <details className="rounded-2xl bg-white p-5">
-            <summary className="cursor-pointer font-semibold">タスク報酬の履歴</summary>
+            <summary className="cursor-pointer font-semibold">報酬・購入の履歴</summary>
             <p className="my-2 text-xs text-slate-600">レベル到達分を含みます。取り消した報酬はマイナスで表示します。</p>
             <ul className="max-h-64 divide-y divide-slate-100 overflow-auto">
               {snapshot.expLogs.filter(l => l.coinDelta !== undefined).map(l => <li key={l.id} className="py-2 text-sm">
-                <div className="break-words">{formatLocalDate(new Date(l.createdAt))} · {l.sourceType === "bonus" ? "ボーナス" : l.sourceType === "adjustment" ? "取消" : "達成"} · {l.note}</div>
+                <div className="break-words">{formatLocalDate(new Date(l.createdAt))} · {l.sourceType === "purchase" ? "購入" : l.sourceType === "bonus" ? "ボーナス" : l.sourceType === "adjustment" ? "取消" : "達成"} · {l.note}</div>
                 <span className="font-semibold text-indigo-700">{l.expDelta > 0 ? "+" : ""}{l.expDelta} EXP</span>
                 <span className="ml-3 font-semibold text-amber-800">{(l.coinDelta ?? 0) > 0 ? "+" : ""}{l.coinDelta} Coin</span>
               </li>)}
@@ -365,11 +376,11 @@ export default function HomePage() {
           </details>}
 
           {/* 目標一覧 */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="journal-page p-5 sm:p-6">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Target className="h-5 w-5 text-indigo-600" />
-                <h2 className="text-lg font-bold text-slate-900">目標一覧</h2>
+                <h2 className="journal-title text-xl font-bold text-indigo-900">目標一覧</h2>
               </div>
               {localDemo && (
                 <button

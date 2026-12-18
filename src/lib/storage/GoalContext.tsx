@@ -1,5 +1,9 @@
 "use client";
 
+import { validInk } from "@/domain/journal";
+import { continueGoal } from "@/domain/goals/continuation";
+import { finishGoal, type GoalSize } from "@/domain/goals/rewards";
+import { partnerSchema, type Partner } from "@/domain/avatar/partner";
 import { activateFrequencies, reserveFrequency } from "@/domain/tasks/frequencyReview";
 import { updateWeeklyReport, type WeeklyReport } from "@/domain/progression/weeklyReport";
 import { applyReview, type Suggestion } from "@/domain/tasks/review";
@@ -62,7 +66,14 @@ function canAssignTask(state: AppDataSnapshot, goalId: string, milestoneId?: str
 
 type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status" | "priority" | "criterion" | "archivedFrom">>;
 
+import type { ChangeShopItem, ShopRequest, Shop } from "@/domain/shop";
+
 interface GoalContextValue {
+  saveInk: (ink: string, darkMode: boolean, done: (ok:boolean) => void) => void;
+  followUp: (id: string, selection: string[] | null, day: string, done: (success: boolean) => void) => void;
+  completeGoal: (goal: Goal, size: GoalSize, done: (saved: AppDataSnapshot | null) => void) => void;
+  savePartner: (value: Partner | null, callback: (success: boolean) => void) => void;
+  changeShopItem?: (request: ShopRequest) => Promise<Shop>;
   snapshot: AppDataSnapshot;
   isHydrated: boolean;
   /**
@@ -124,11 +135,12 @@ interface GoalContextValue {
 
 const GoalContext = createContext<GoalContextValue | null>(null);
 
-export function GoalProvider({ children, initial, onSave, onRecord, saving = false }: {
+export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, saving = false }: {
   saving?: boolean;
   children: React.ReactNode;
   initial?: AppDataSnapshot;
   onSave?: (next: AppDataSnapshot, committed: (saved: AppDataSnapshot) => void) => void;
+  onShopItem?: ChangeShopItem;
   onRecord?: (command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) => void;
 }) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
@@ -234,6 +246,36 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     [onSave, snapshot]
   );
 
+  const saveInk: GoalContextValue["saveInk"] = (ink, darkMode, done) => {
+    if (!validInk(ink) || saving) return done(false);
+    const next = { ...snapshot, ink, darkMode };
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      done(saved.ink === ink && saved.darkMode === darkMode);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else done(false);
+  };
+
+  const savePartner: GoalContextValue["savePartner"] = (value, callback) => {
+    if (saving) return callback(false);
+    const next = { ...snapshot };
+    if (value === null) delete next.partner;
+    else {
+      const parsed = partnerSchema.safeParse(value);
+      if (!parsed.success) return callback(false);
+      next.partner = parsed.data;
+    }
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      callback(true);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else callback(false);
+  };
+
   const saveReport: GoalContextValue["saveReport"] = (start, value, callback) => {
     const next = updateWeeklyReport(snapshot, start, formatLocalDate(), value);
     if (saving || next === snapshot) return callback(false);
@@ -270,6 +312,32 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     else report("端末に保存できませんでした。空き容量を確認してください。");
   };
 
+  const followUp: GoalContextValue["followUp"] = (id, selection, day, done) => {
+    const now = new Date();
+    if (saving || formatLocalDate(now) !== day) return done(false);
+    const next = continueGoal(snapshot, id, selection, now, () => createId("task"));
+    if (next === snapshot) return done(false);
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      done(true);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else done(false);
+  };
+
+  const completeGoal: GoalContextValue["completeGoal"] = (goal, size, done) => {
+    const next = finishGoal(snapshot, goal, size, !onSave, new Date().toISOString());
+    if (next === snapshot || saving) return done(null);
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      done(saved);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else done(null);
+  };
+
   const updateGoal = useCallback(
     (
       goalId: string,
@@ -279,7 +347,8 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
       const next: AppDataSnapshot = {
         ...snapshot,
         goals: snapshot.goals.map((g) =>
-          g.id === goalId ? { ...g, ...patch, updatedAt: now } : g
+          g.id === goalId ? { ...g, ...patch, updatedAt: now,
+            ...(!g.rewardSize && (g.status === "completed" || g.archivedFrom === "completed") ? { rewardExcluded:true } : {}) } : g
         ),
       };
       persist(next);
@@ -506,6 +575,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
   }, []);
 
   const value: GoalContextValue = {
+    changeShopItem: onShopItem ? request => onShopItem(request, snapshot, setSnapshot) : undefined,
     snapshot,
     isHydrated,
     progress,
@@ -513,11 +583,15 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
+    saveInk,
+    savePartner,
     saveReport,
     changeFrequency,
     approveReview,
     saveGoalPlan,
     editMilestone,
+    followUp,
+    completeGoal,
     updateGoal,
     deleteGoal,
     addTask,

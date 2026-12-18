@@ -1,7 +1,7 @@
 "use client";
 
 import { formatLocalDate } from "@/domain/tasks/schedule";
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { Milestone, Task, TaskEvaluation, TaskFrequencyType } from "@/domain/types";
 import { defaultEvaluation } from "@/domain/progression/evaluation";
@@ -34,6 +34,12 @@ export function TaskFormModal({
   onSubmit,
   onClose,
 }: TaskFormModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
   const [conditionTags, setConditionTags] = useState(initialTask?.conditionTags ?? defaultTags(habit));
   const [milestoneId, setMilestoneId] = useState(initialTask?.milestoneId ?? "");
   const [title, setTitle] = useState(initialTask?.title ?? "");
@@ -83,16 +89,17 @@ export function TaskFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <h3 className="text-base font-bold text-slate-900">
+    <dialog ref={dialog} aria-labelledby="task-form-title" onCancel={onClose}
+      className="m-auto max-h-[90dvh] w-[min(94vw,28rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-900/60">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-4 py-2">
+          <h3 id="task-form-title" className="text-base font-bold text-slate-900">
             {habit ? "日常習慣" : "タスク"}を{initialTask ? "編集" : "追加"}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            aria-label="閉じる"
+            className="grid size-11 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -100,10 +107,10 @@ export function TaskFormModal({
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
+            <label htmlFor="task-name" className="mb-1 block text-xs font-semibold text-slate-600">
               {habit ? "習慣名" : "タスク名"} <span className="text-rose-500">*</span>
             </label>
-            <input
+            <input id="task-name"
               type="text"
               required
               value={title}
@@ -114,10 +121,10 @@ export function TaskFormModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
+            <label htmlFor="task-note" className="mb-1 block text-xs font-semibold text-slate-600">
               メモ（任意）
             </label>
-            <textarea
+            <textarea id="task-note"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -136,10 +143,10 @@ export function TaskFormModal({
           </label>}
           <div className="grid gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
+              <label htmlFor="task-frequency" className="mb-1 block text-xs font-semibold text-slate-600">
                 頻度・種別
               </label>
-              <select
+              <select id="task-frequency"
                 value={mode}
                 onChange={(e) =>
                   setMode(e.target.value)
@@ -163,13 +170,13 @@ export function TaskFormModal({
           </p>}
           {(frequencyType === "daily" || frequencyType === "weekly") && (
             <fieldset className="space-y-3 rounded-xl bg-indigo-50/60 p-3 text-xs font-semibold text-slate-700">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
                 <label>開始日<input required type="date" className={field} value={start} onChange={e => setStart(e.target.value)} /></label>
                 <label>終了日（任意）<input type="date" name="end" className={field} min={start} defaultValue={rule?.end} /></label>
               </div>
-              {mode === "weekdays" && <div className="flex justify-between">
+              {mode === "weekdays" && <div className="flex flex-wrap gap-1">
                 {[1,2,3,4,5,6,0].map(d => <button key={d} type="button" aria-pressed={days.includes(d)}
-                  className="rounded-full bg-white p-2 aria-pressed:bg-indigo-600 aria-pressed:text-white"
+                  className="size-10 rounded-full bg-white aria-pressed:bg-indigo-600 aria-pressed:text-white"
                   onClick={() => setDays(days.includes(d) ? days.filter(x => x !== d) : [...days, d])}>{"日月火水木金土"[d]}</button>)}
               </div>}
               {["monthly","interval","weekly"].includes(mode) && <label className="block" key={mode}>
@@ -203,7 +210,7 @@ export function TaskFormModal({
               <input type="checkbox" checked={numeric} onChange={e => setNumeric(e.target.checked)}/>
               数値で達成を確認する
             </label>
-            {numeric && <div className="grid grid-cols-3 gap-2">
+            {numeric && <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
               <label>目標値<input className={field} required type="number" step="any" name="threshold"
                 min={-Number.MAX_SAFE_INTEGER} max={Number.MAX_SAFE_INTEGER} defaultValue={initialTask?.target?.value}/></label>
               <label>単位<input className={field} required name="unit" pattern=".*\S.*" maxLength={20}
@@ -222,7 +229,7 @@ export function TaskFormModal({
               <button type="button" className="ml-3 text-indigo-700" onClick={() => setEvaluation(defaultEvaluation)}>新ルールで再評価</button>
             </div>}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2 [&_button]:min-h-11">
             <button
               type="button"
               onClick={onClose}
@@ -238,7 +245,6 @@ export function TaskFormModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

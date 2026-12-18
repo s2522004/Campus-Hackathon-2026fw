@@ -27,7 +27,8 @@ import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarVariantCompare } from "@/components/avatar/AvatarVariantCompare";
 import { playEvolution, playLevelUp } from "@/lib/sound/sfx";
 
-const IS_DEV = process.env.NODE_ENV !== "production";
+// 審査時の通常起動では開発パネルを出さず、担当Bの専用デモに限定。
+const IS_DEV = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AVATAR_DEMO === "1";
 
 /** アバター画面：アバターの表示・進化状況・理想の姿 */
 export default function AvatarPage() {
@@ -65,6 +66,15 @@ export default function AvatarPage() {
   return (
     <div className="space-y-6">
       <AvatarRefreshNotice />
+      {/* 審査版では非表示 <Link href="/records/album" className="block rounded-2xl bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800">進化アルバム · 今の姿を撮影する →</Link> */}
+      {/* 審査版では非表示
+      <Link href="/avatar/partner" className="block rounded-2xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">
+        パートナーの動物・名前・性格を選ぶ →
+      </Link>
+      */}
+      {/* 審査版では非表示 <Link href="/shop" className="block rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800">
+        ショップ · 飾り枠や衣装、家具、背景を見る →
+      </Link> */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
         {/* アバター（2.5D） */}
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-7">

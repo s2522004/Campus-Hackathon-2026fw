@@ -51,7 +51,9 @@ function update(before: AppDataSnapshot, after: AppDataSnapshot, growth: AvatarG
       if (goal.status !== "completed" || goal.deletedAt) continue;
       const old = before.goals.find(g => g.id === goal.id);
       if (old && !old.deletedAt && (old.status === "active" || old.status === "paused")) {
-        emit({ type: "GOAL_COMPLETED", goalId: goal.id, animationId: "goal_evolution" });
+        const award = fresh.find(log => log.sourceType === "goal_complete" && log.sourceId === goal.id);
+        emit({ type: "GOAL_COMPLETED", goalId: goal.id, animationId: "goal_evolution",
+          ...(award ? { gainedExp:award.expDelta, gainedCoins:award.coinDelta } : {}) });
       }
     }
     for (const bonus of fresh) {

@@ -64,6 +64,12 @@ test("初回保存の集計を信用せず、更新後は同じ版の残高・�
   };
   assert.equal(avatarGrowth("u", 1, state, 100).coins, 100);
   const g = avatarGrowth("u", 2, state, 100);
+  const shop = avatarGrowth("u", 3, {...state,shopState:{owned:["frame_mint","frame_night"],equipped:"frame_night"}},100);
+  assert.deepEqual(shop.unlockedItemIds,["frame_mint","frame_night"]);
+  assert.deepEqual(shop.equippedItemIds,["frame_night"]);
+  const slots = {frame:"frame_mint",outfit:"outfit_starry_hoodie",tabletop:"tabletop_vase",background:"background_dusk"};
+  const dressed = avatarGrowth("u",4,{...state,shopState:{owned:Object.values(slots),equipped:slots.frame,slots}},100);
+  assert.deepEqual(dressed.equippedItemIds,Object.values(slots));
   assert.deepEqual([g.stateVersion,g.level,g.completedTaskCount,g.completedGoalCount,g.currentStreak,
     g.coins,g.coinDebt,g.conditions.vitality,g.goalConditions.a], [2,2,1,2,3,0,4,45,70]);
   assert.throws(() => avatarGrowth("other", 2, state, 100));
@@ -138,4 +144,57 @@ test("アバター専用デモは全例を配信し、再購読では状態だ�
   stream.subscribe(value => received.push(value));
   assert.equal(received.at(-1).growth.level, 2);
   assert.deepEqual(received.at(-1).events, []);
+});
+
+import { purchaseBlock } from "../out/tests/domain/shop.js";
+
+test("ショップの表示判定は残高・レベル・販売期間・所有を区別", () => {
+  const shop = {balance:30,level:1};
+  const item = {price:30,level:1,selling:true};
+  assert.equal(purchaseBlock(shop,item),"");
+  assert.match(purchaseBlock(shop,{...item,released:false}),/見本/);
+  assert.match(purchaseBlock({...shop,balance:-5},item),/35 Coin/);
+  assert.match(purchaseBlock(shop,{...item,level:2}),/Lv.2/);
+  assert.match(purchaseBlock(shop,{...item,selling:false}),/期間外/);
+  assert.match(purchaseBlock(shop,{...item,owned:true,selling:false}),/購入済み/);
+});
+
+import { purchaseHistory } from "../out/tests/domain/shop.js";
+
+test("購入履歴は本人の支出だけを購入日時順に表示し、台帳の順序を変更しない", () => {
+  const first = {userId:"u",sourceType:"purchase",coinDelta:-30,createdAt:"2026-12-18T00:00:00Z"};
+  const last = {...first,coinDelta:-60,createdAt:"2026-12-18T10:00:00+09:00"};
+  const expLogs = Object.freeze([first,{...first,userId:"other"},{...first,sourceType:"adjustment"},
+    {...first,coinDelta:10},{...first,createdAt:"invalid"},last]);
+  assert.deepEqual(purchaseHistory({profile:{id:"u"},expLogs}),[last,first]);
+  assert.deepEqual(purchaseHistory({profile:{id:"u"},expLogs:[]}),[]);
+});
+
+import { albumPath, albumPhoto, captureDetails } from "../out/tests/domain/avatar/album.js";
+
+test("記念写真は撮影時の状態を保持し、元写真・生成指示・無関係の目標を含めない", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const state = {profile:{id,totalExp:200,displayName:"private"},referencePhoto:"private",prompt:"private",
+    goals:[{id:"g",title:"読書",status:"completed",userId:id},
+      {id:"other",title:"private",userId:"other",status:"completed"},{id:"active",status:"active",userId:id}],
+    shopState:{slots:{frame:"frame_mint"}},conditionState:{conditions:{...initialGrowth.conditions}},
+    partner:{speciesId:"cat",personalityId:"relaxed",name:"ミケ"}};
+  const stage = {id:"seedling",stageNumber:1,name:"新人"};
+  const raw = {...captureDetails(state,stage,2,"g"),id,version:1,image:"data:image/webp;base64,AAAA",
+    capturedAt:"2026-12-19T12:00:00.000Z",kind:"顔",comment:"記念"};
+  const photo = albumPhoto.parse(raw);
+  state.goals[0].title = "変更";
+  state.partner.name = "変更";
+  state.conditionState.conditions.overall = 0;
+  state.shopState.slots.frame = "frame_night";
+  assert.equal(photo.goal.title,"読書");
+  assert.equal(photo.partner.name,"ミケ");
+  assert.equal(photo.conditions.overall,100);
+  assert.deepEqual(photo.equipment,["frame_mint"]);
+  assert.doesNotMatch(JSON.stringify(photo),/private/);
+  for (const key of ["active","other","missing"]) assert.throws(() => captureDetails(state,stage,2,key));
+  for (const extra of [{image:"https://example.invalid"},{image:"data:image/svg+xml;base64,AAAA"},
+    {referencePhoto:"private"},{comment:"あ".repeat(201)}]) assert.equal(albumPhoto.safeParse({...raw,...extra}).success,false);
+  assert.equal(albumPath(id,id),id+"/"+id+".json");
+  assert.throws(() => albumPath(id,"../x"));
 });

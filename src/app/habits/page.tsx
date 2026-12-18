@@ -20,7 +20,7 @@ export default function HabitsPage() {
   const visible = habits.filter(t => !t.deletedAt);
   const titles = new Map(habits.map(t => [t.id, t.title]));
   const logs = snapshot.taskLogs.filter(l => titles.has(l.taskId));
-  const button = "rounded-xl bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 aria-pressed:bg-indigo-600 aria-pressed:text-white";
+  const button = "min-h-11 rounded-xl bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 aria-pressed:bg-indigo-600 aria-pressed:text-white";
   return <section className="mx-auto max-w-3xl space-y-5">
     <Link className="text-sm text-indigo-700" href="/">← ホーム</Link>
     <header className="flex items-center justify-between">
@@ -43,6 +43,8 @@ export default function HabitsPage() {
         const slots = isTaskForToday(t, logs) ? scheduledSlots(t) : [];
         return <article key={t.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="break-words text-lg font-bold">{t.title}</h2>
+          {t.origin && snapshot.goals.some(g => g.id === t.origin?.goalId && !g.deletedAt && g.userId === snapshot.profile.id) &&
+            <Link href={`/goals/${encodeURIComponent(t.origin.goalId)}`} className="block text-sm text-indigo-700">引き継ぎ元の目標を見る →</Link>}
           <p className="text-sm text-slate-600">{scheduleLabel(t)}　{t.schedule && t.schedule.start + " 〜 " + (t.schedule.end ?? "")}{t.dueDate && (overdue(t, logs) ? "期限超過 " : "期限 ") + t.dueDate}</p>
           <p className="text-xs text-teal-700">{snapshot.streakState ? streakLabel(snapshot.streakState, "task", t.id) : "連続記録 " + countStreakDays(logs.filter(l => l.taskId === t.id)) + "日（記録した日数）"}</p>
           {t.description && <p className="text-sm">{t.description}</p>}
@@ -54,7 +56,7 @@ export default function HabitsPage() {
                 onClick={() => toggleTaskComplete(t.id, slot.key)}>{slot.label} {done ? "✓ 完了済み" : "完了する"}</button>;
             })}
           </div>
-          <div className="flex gap-5 border-t border-slate-100 pt-3 text-sm text-slate-600">
+          <div className="flex flex-wrap gap-5 [&_button]:min-h-11 border-t border-slate-100 pt-3 text-sm text-slate-600">
             <button onClick={() => setEdit(t)}>編集</button>
             <button onClick={() => updateTask(t.id, { isActive: !t.isActive })}>{t.isActive ? "一時停止" : "再開"}</button>
             <button className="text-rose-700" onClick={() => {

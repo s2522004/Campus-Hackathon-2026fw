@@ -79,6 +79,7 @@ export const aiTaskDraftSchema = task.extend({
   evaluation: evaluation.extend({ reason: text.max(200) }),
 });
 export const aiProposedPlanSchema = z.object({
+  suggestedSize: z.enum(["XS","S","M","L","XL"]).optional(),
   summary: text, coachingNote: text,
   milestones: z.array(aiMilestoneDraftSchema).min(1),
   tasks: z.array(aiTaskDraftSchema).min(1),

@@ -26,6 +26,8 @@ export function avatarGrowth(userId: string, revision: number, snapshot: AppData
     currentStreak: streak?.records.find(r => r.scope === "user" && r.unit === "day")?.current ?? 0,
     conditions: condition ? condition.conditions : initialConditions,
     goalConditions: condition ? condition.goalConditions : {},
-    unlockedEvolutionIds: [], equippedEvolutionIds: [], unlockedItemIds: [], equippedItemIds: [],
+    unlockedEvolutionIds: [], equippedEvolutionIds: [], unlockedItemIds: snapshot?.shopState?.owned ?? [],
+    equippedItemIds: snapshot?.shopState?.slots ? Object.values(snapshot.shopState.slots)
+      : snapshot?.shopState?.equipped ? [snapshot.shopState.equipped] : [],
   });
 }

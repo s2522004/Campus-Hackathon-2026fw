@@ -1,3 +1,4 @@
+import { voices } from "../../domain/avatar/partner";
 import { coachOutput, localCoach, restrictedTopic, type CoachInput } from "./coach";
 import { localReport, weeklyText, type WeeklyInput } from "../../domain/progression/weeklyReport";
 import { frequencyOutput, localFrequency, type FrequencyInput } from "../../domain/tasks/frequencyReview";
@@ -225,6 +226,7 @@ export async function generateGoalPlan(
 
 出力JSON形式:
 {
+  "suggestedSize": "努力量・難易度・期間で規模を提案。目安は1週間未満XS、1か月未満S、3か月未満M、6か月未満L、以上XL。記号だけを返す",
   "summary": "計画全体のわかりやすい要約（2文程度）",
   "coachingNote": "継続のコツや応援メッセージ（1〜2文）",
   "milestones": [
@@ -532,7 +534,9 @@ export async function generateCoach(input: CoachInput) {
   }
   try {
     const result = await callConfiguredLlm({ externalProvider }, `
-あなたは目標達成を支える親しみやすい動物のパートナーです。previousは任意の直前の1往復です。
+あなたは目標達成を支える親しみやすい動物のパートナーです。
+${input.toneId ? voices[input.toneId].tone : ""}
+previousは任意の直前の1往復です。
 messageの目標・習慣・時間管理の相談に日本語で共感し、無理のない具体的な一歩を提案してください。
 相談外の依頼は目標の話題に戻し、医療・食事制限・金融などの専門的な指示は避けてください。
 記録閲覧、タスク変更、報酬操作はできません。実行したと主張しないでください。

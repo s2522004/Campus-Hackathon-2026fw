@@ -34,6 +34,8 @@ export function GoalWorkload() {
         {unknown > 0 && <p className="text-xs text-amber-800">時間未設定 {unknown}件</p>}
       </Link>)}
     <p className="text-xs leading-relaxed text-slate-600">進行中の目標の繰り返し予定が対象です。時間未設定の枠は件数のみ集計します。棒の長さは合計時間に占める割合です。頻度変更の予約は適用後に反映されます。</p>
+    {/* 審査版では非表示
     <Link href="/coach" className="block text-sm font-semibold text-indigo-700">時間の配分をパートナーに相談する →</Link>
+    */}
   </section>;
 }

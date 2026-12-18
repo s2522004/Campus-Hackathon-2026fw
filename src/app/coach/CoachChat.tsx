@@ -5,6 +5,7 @@ import { PawPrint } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { goalWorkload, workloadMessage } from "@/domain/tasks/review";
+import { partnerView } from "@/domain/avatar/partner";
 import { coachInput, localCoach, type CoachInput } from "@/lib/ai/coach";
 
 type Turn = { message: string; reply: string; source: string; notice?: string };
@@ -13,6 +14,7 @@ const button = "rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-40";
 
 export default function CoachChat({ provider }: { provider: CoachInput["externalProvider"] | null }) {
   const { snapshot, isHydrated } = useGoalStore();
+  const partner = isHydrated ? partnerView(snapshot.partner) : null;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, write] = useState("");
   const [include, choose] = useState(false);
@@ -56,7 +58,7 @@ export default function CoachChat({ provider }: { provider: CoachInput["external
     request.current = controller;
     wait(message);
     try {
-      const body = coachInput.parse({ message, externalProvider: provider,
+      const body = coachInput.parse({ message, toneId: partner?.toneId, externalProvider: provider,
         previous: include && last ? { message: last.message, reply: last.reply } : undefined });
       const response = await fetch("/api/ai/coach", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -84,15 +86,18 @@ export default function CoachChat({ provider }: { provider: CoachInput["external
     <Link href="/" className="text-sm text-indigo-700">← ホームへ</Link>
     <section className="overflow-hidden rounded-3xl border bg-white shadow-sm">
       <div className="flex items-center justify-between gap-2 border-b p-4">
-        <h1 className="flex items-center gap-2 font-bold"><PawPrint className="text-indigo-600" />パートナーに相談</h1>
+        <h1 className="flex items-center gap-2 font-bold">{partner ? <span className="break-all">{partner.icon} {partner.name}に相談</span> : <><PawPrint className="text-indigo-600" />パートナーに相談</>}</h1>
         <button onClick={clear} className="p-2 text-xs text-slate-600 underline">会話を消去</button>
       </div>
+      <Link href="/avatar/partner" className="block px-4 py-2 text-xs text-indigo-700">
+        {partner ? "性格 · " + partner.voice.label + "　設定を変更" : "動物パートナーを選ぶ"} →（移動すると会話は消えます）
+      </Link>
       <div ref={log} role="log" aria-label="相談のやり取り" className="max-h-[42dvh] space-y-4 overflow-y-auto bg-slate-50 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
-        <p className="w-fit rounded-2xl bg-white p-3 shadow-sm">目標に向けて、次の一歩を一緒に考えよう。今、どこで困っている？</p>
+        <p className="w-fit rounded-2xl bg-white p-3 shadow-sm">{partner?.voice.greeting ?? "目標に向けて、次の一歩を一緒に考えよう。今、どこで困っている？"}</p>
         {turns.map((turn,i) => <div key={i} className="space-y-2">
           <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl bg-indigo-600 p-3 text-white">{turn.message}</p>
           <div className="w-fit max-w-[95%] rounded-2xl bg-white p-3 shadow-sm">
-            <p className="mb-1 text-xs font-semibold text-indigo-700">{turn.source}</p>
+            <p className="mb-1 text-xs font-semibold text-indigo-700">{partner && partner.icon + " "}{turn.source}</p>
             {turn.notice && <p className="mb-2 text-xs text-amber-800">{turn.notice}</p>}
             <p className="whitespace-pre-wrap">{turn.reply}</p>
           </div>
@@ -123,7 +128,8 @@ export default function CoachChat({ provider }: { provider: CoachInput["external
           {last && <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={include} onChange={e => choose(e.target.checked)} />直前の質問と回答も今回だけ送る
           </label>}
-          <p className="text-xs leading-relaxed text-slate-600">回答の生成に、{include ? "今回の入力と直前の1往復" : "今回の入力だけ"}を{name}へ送ります。目標やメモは自動で添付しません。送信済みの内容は会話の消去では取り消せません。</p>
+          {partner && <p className="rounded-lg bg-indigo-50 p-2 text-xs text-indigo-900">追加する話し方の指定「{partner.voice.tone}」</p>}
+          <p className="text-xs leading-relaxed text-slate-600">回答の生成に、{include ? "今回の入力と直前の1往復" : "今回の入力"}{partner && "と上の話し方の指定"}を{name}へ送ります。名前・動物・目標・メモは自動で添付しません。送信済みの内容は会話の消去では取り消せません。</p>
           <button disabled={!draft.trim()} className={button + " w-full bg-indigo-600 text-white"} onClick={() => send(true)}>{name}に送信して相談</button>
         </div>}
       </fieldset>

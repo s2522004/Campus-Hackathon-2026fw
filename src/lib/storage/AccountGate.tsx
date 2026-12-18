@@ -13,6 +13,7 @@ import { AvatarLinkBridge } from "@/components/avatar/AvatarLinkBridge";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { setAvatarOwner } from "./avatarStore";
+import type { ChangeShopItem } from "@/domain/shop";
 import { GoalProvider } from "./GoalContext";
 
 import { AvatarDemo } from "../mock/AvatarDemo";
@@ -80,6 +81,37 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
+
+  const changeShopItem: ChangeShopItem = async ({ action, item }, current, commit) => {
+    const client = getSupabaseClient();
+    if (!client || saving.current || current.profile.id !== id) throw new Error("BUSY");
+    saving.current = true;
+    setStatus("saving");
+    try {
+      if (!revision.current) {
+        const first = await saveAccount(current, 0);
+        revision.current = first.revision;
+        commit(first.snapshot);
+        stream?.commit(first.revision, first.snapshot);
+      }
+      const { data, error } = await client.rpc(item.slot ? "change_shop_item" : "change_profile_frame", {
+        actor_id: id, expected_revision: revision.current, intent: action, item: item.id, quoted_price: item.price,
+      });
+      if (error || data?.snapshot?.profile?.id !== id || data.shop?.userId !== id) {
+        throw new Error(error?.message ?? "ACCOUNT_CHANGED");
+      }
+      if (data.revision > revision.current) {
+        revision.current = data.revision;
+        commit(data.snapshot);
+        stream?.commit(data.revision, data.snapshot);
+      }
+      setCoins(data.shop.balance);
+      return data.shop;
+    } finally {
+      saving.current = false;
+      setStatus("ready");
+    }
+  };
 
   async function record(command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) {
     if (saving.current) return;
@@ -168,7 +200,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
           {process.env.NODE_ENV === "development" && (
             <Suspense fallback={null}><AvatarDebug issue={avatarIssue} /></Suspense>
           )}
-          <GoalProvider initial={initial} onSave={save} onRecord={record} saving={status !== "ready"}>{children}</GoalProvider>
+          <GoalProvider initial={initial} onSave={save} onRecord={record} onShopItem={changeShopItem} saving={status !== "ready"}>{children}</GoalProvider>
         </AvatarSubscription.Provider>
       </div>}
     </>
@@ -201,7 +233,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const shell = (
     <>
       <AppHeader />
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-3 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:pb-8">
         {children}
       </main>
       {/* 進化演出と効果音は GoalProvider（AccountGate の中）が必要 */}

@@ -18,7 +18,7 @@ export const avatarImageGenerateRequestSchema = z.object({
     outfitColor: hexColor,
     eyeColor: hexColor,
     accessory: z.enum(["none", "glasses", "headphones", "cap"]),
-    equippedItems: z.record(z.string()).optional(),
+    equippedItems: z.record(z.string(), z.string()).optional(),
   }),
   currentDescription: z.string().max(1000).default(""),
   idealDescription: z.string().max(1000).default(""),

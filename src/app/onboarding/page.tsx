@@ -47,7 +47,7 @@ export default function Onboarding() {
     <main className="grid min-h-dvh place-items-center bg-indigo-50 px-4 py-8">
       <form onSubmit={submit} className="w-full max-w-md space-y-5 rounded-3xl bg-white p-6 shadow-sm sm:p-9">
         <h1 className="text-2xl font-bold text-indigo-950">最初の設定</h1>
-        <p className="text-sm leading-6 text-slate-600">今は表示名を設定すると始められます。アバターとAIパートナーの初期設定は今後追加予定です。</p>
+        <p className="text-sm leading-6 text-slate-600">表示名を決めたら、最初の目標を立ててみましょう。</p>
         <label className="block font-semibold">表示名
           <input className="mt-2 min-h-12 w-full rounded-xl border px-3 font-normal"
             required maxLength={80} autoComplete="nickname" disabled={!ready || saving}

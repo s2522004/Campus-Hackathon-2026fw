@@ -19,3 +19,9 @@ export const config = url && key && validPublicKey(key) && /^https?:\/\/[^/?#]+\
 // Only an explicit local demo bypasses authentication.
 export const localDemo = process.env.NODE_ENV === "development" &&
   !devEmailEnabled && (process.env.NEXT_PUBLIC_AVATAR_DEMO === "1" || process.env.NEXT_PUBLIC_LOCAL_DEMO === "1");
+
+// Fictional props for the local recording. Never sent to Supabase.
+export const videoDemo = process.env.NODE_ENV === "development" && localDemo &&
+  process.env.NEXT_PUBLIC_VIDEO_DEMO === "1"
+  ? { email: "demo@example.com", password: "GoalDemo2026!" }
+  : null;

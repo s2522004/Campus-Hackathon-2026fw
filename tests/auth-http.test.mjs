@@ -98,11 +98,11 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
       setAll: changes => changes.forEach(({ name, value }) => value ? jar.set(name, value) : jar.delete(name)),
     },
   });
-  async function visit(path, expected, body) {
+  async function visit(path, expected, body, extraHeaders = {}) {
     const response = await fetch(app + path, {
       ...(body && { method:"POST", body:JSON.stringify(body) }),
       redirect: "manual",
-      headers: { cookie: Array.from(jar, ([k,v]) => k + "=" + encodeURIComponent(v)).join("; ") },
+      headers: { ...(body && {"Content-Type":"application/json; charset=utf-8"}), ...extraHeaders, cookie: Array.from(jar, ([k,v]) => k + "=" + encodeURIComponent(v)).join("; ") },
     });
     for (const entry of response.headers.getSetCookie()) {
       const [name, value] = entry.split(";")[0].split("=");
@@ -123,11 +123,21 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
     if (await fetch(app + "/login").catch(() => null)) break;
     await delay(150);
   }
-  assert.match(await (await visit("/login",200)).text(), /Googleでログイン/);
+  const loginPage = await visit("/login",200);
+  assert.equal(loginPage.headers.get("x-content-type-options"), "nosniff");
+  assert.match(loginPage.headers.get("content-security-policy"), /frame-ancestors 'self'/);
+  assert.equal(loginPage.headers.get("referrer-policy"), "no-referrer");
+  const html = await loginPage.text();
+  assert.doesNotMatch(html, /demo@example\.com|GoalDemo2026!/);
+  assert.match(html, /Googleでログイン/);
+  assert.match(html, /メールでログイン/);
+  assert.match(html, /新規登録/);
   await visit("/", "/login");
   await visit("/goals/new", "/login");
-  await visit("/coach", "/login");
+  await visit("/avatar/partner", "/");
+  await visit("/coach", "/");
   await visit("/api/ai/coach",401,{message:"test"});
+  await visit("/records/album", "/");
   await visit("/records", "/login");
   await visit("/habits", "/login");
   await visit("/api/avatar/generate", 401);
@@ -145,6 +155,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   broken = true;
   await login("/login?error=setup");
   broken = false;
+  user.app_metadata.provider = "email";
   await login("/onboarding");
   await visit("/onboarding",200);
   await visit("/","/onboarding");
@@ -160,18 +171,26 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/",200);
   await visit("/",200);
   await visit("/habits",200);
+  await visit("/records/album?goal=test", "/");
+  await visit("/shop", "/");
   await visit("/records",200);
   const wizard = await visit("/goals/new",200);
   assert.doesNotMatch(await wizard.text(), /mock-key|GEMINI_API_KEY|OPENAI_API_KEY/);
   const stats = { minutes:30,difficulty:3,done:1,missed:2,goalMinutes:90,otherMinutes:60 };
   const totals = { done:1, missed:0, activeDays:1 };
   const pair = { week:totals, previous:totals };
+  await visit("/avatar/partner", "/");
+  await visit("/coach", "/");
+  await visit("/api/ai/coach",404,{message:"時間の使い方"});
+  /* 審査版で停止中の自由相談
+  await visit("/avatar/partner",200);
   await visit("/coach",200);
   const consultation = {message:"時間の使い方",externalProvider:"gemini"};
   await visit("/api/ai/coach",400,{...consultation,memo:"private"});
   const coach = await visit("/api/ai/coach",200,consultation);
   assert.ok(coach.headers.get("cache-control")?.split(",").some(token => token.trim() === "no-store"));
   assert.equal((await coach.json()).source,"local");
+  */
   await visit("/api/ai/weekly-report",200,pair);
   await visit("/api/ai/weekly-report",400,{...pair,memo:"private"});
   const review = await (await visit("/api/ai/review",200,stats)).json();
@@ -211,6 +230,9 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   const endpoint = "/api/tasks/record";
   const command = { revision:1, operationId:"op1", taskId:"walk", key:"once",
     timeZone:"UTC", day:new Date().toISOString().slice(0,10), action:"complete" };
+  await visit(endpoint,415,command,{"Content-Type":"text/plain"});
+  await visit(endpoint,403,command,{"Sec-Fetch-Site":"cross-site"});
+  assert.equal(account.revision,1);
   await visit(endpoint,400,{...command,expReward:500});
   await visit(endpoint,400,{...command,userId:user.id});
   await visit(endpoint,200,command);
@@ -225,7 +247,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   assert.equal(account.snapshot.profile.totalExp,190);
   const parallel = await Promise.all(["p1","p2"].map(operationId => fetch(app + endpoint, {
     method:"POST", body:JSON.stringify({...command,revision:3,operationId}),
-    headers:{cookie:Array.from(jar, ([k,v])=> k+"="+encodeURIComponent(v)).join("; ")},
+    headers:{"Content-Type":"application/json",cookie:Array.from(jar, ([k,v])=> k+"="+encodeURIComponent(v)).join("; ")},
   })));
   assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409]);
   assert.equal(account.snapshot.profile.totalExp,250);
@@ -235,6 +257,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   ledger = "ready";
   assert.equal((await (await visit(endpoint,200,command)).json()).netCoin,126);
   expireSoon = true;
+  user.app_metadata.provider = "google";
   await login("/");
   await visit("/",200);
   assert.ok(refreshes > 0);

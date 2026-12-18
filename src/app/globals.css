@@ -6,3 +6,154 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Hiragino Sans", "Noto Sans JP", sans-serif;
 }
+
+html {
+  scroll-padding-block: 5rem 6rem;
+}
+main, nav, header { overflow-wrap: anywhere; }
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  scroll-padding-block: 4.5rem 1rem;
+}
+:focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
+}
+@media (max-width: 63.999rem) {
+  html { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select {
+    min-width: 0;
+    max-width: 100%;
+    font-size: max(1rem, 16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The journal palette only applies inside the signed-in or demo app. */
+html[data-journal] {
+  --paper: #fffdf6;
+  --line: color-mix(in srgb, var(--ink) 18%, #ede7d9);
+  --color-indigo-50: color-mix(in srgb, var(--pigment) 7%, var(--paper));
+  --color-indigo-100: color-mix(in srgb, var(--pigment) 14%, var(--paper));
+  --color-indigo-200: color-mix(in srgb, var(--ink) 23%, var(--paper));
+  --color-indigo-300: color-mix(in srgb, var(--ink) 40%, var(--paper));
+  --color-indigo-400: color-mix(in srgb, var(--ink) 67%, white);
+  --color-indigo-500: var(--ink);
+  --color-indigo-600: var(--ink);
+  --color-indigo-700: color-mix(in srgb, var(--ink) 87%, black);
+  --color-indigo-800: color-mix(in srgb, var(--ink) 75%, black);
+  --color-indigo-900: color-mix(in srgb, var(--ink) 61%, black);
+  --color-indigo-950: color-mix(in srgb, var(--ink) 47%, black);
+  accent-color: var(--ink);
+}
+html[data-journal] body {
+  background-color: color-mix(in srgb, var(--pigment) 5%, #f6f3eb);
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 11%, transparent) .7px, transparent .9px);
+  background-size: 16px 16px;
+}
+html[data-journal] :focus-visible { outline-color: var(--ink); }
+html[data-journal] main h1 { font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif; }
+html[data-journal] main :where(.rounded-3xl.bg-white) {
+  background-color: var(--paper);
+  border-color: var(--line);
+  border-radius: 6px 14px 14px 6px;
+}
+.journal-title, .journal-sheet time {
+  font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+.journal-sheet, .journal-page {
+  border: 1px solid var(--line);
+  border-radius: 5px 14px 14px 5px;
+  box-shadow: 0 3px 0 -1px var(--paper), 0 4px 0 -1px var(--line), 0 6px 14px #3c312209;
+  background: var(--paper);
+}
+.journal-sheet {
+  position: relative;
+  border-left: 6px solid var(--ink);
+  background-image: repeating-linear-gradient(0deg, transparent 0 25px, #85735712 25px 26px);
+}
+.journal-sheet::before {
+  content: "";
+  position: absolute;
+  width: 4.5rem;
+  height: 1rem;
+  top: -.5rem;
+  left: 18%;
+  transform: rotate(-4deg);
+  background: repeating-linear-gradient(45deg, #ffffff45 0 3px, transparent 3px 7px), color-mix(in srgb, var(--pigment) 38%, #e4d8ac);
+  opacity: .8;
+  pointer-events: none;
+}
+.flower-seal { color: var(--ink); transform: rotate(-12deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .flower-seal { animation: press-seal .28s ease-out; }
+  @keyframes press-seal {
+    0% { opacity: 0; transform: rotate(-20deg) scale(1.5); }
+    65% { opacity: 1; transform: rotate(-12deg) scale(.94); }
+    100% { transform: rotate(-12deg) scale(1); }
+  }
+}
+
+/* 夜の手帳。文字用の淡いインクと白文字を載せる濃い塗りを分ける。 */
+html[data-journal="dark"] {
+  color-scheme: dark;
+  --paper: color-mix(in srgb, var(--pigment) 10%, #222326);
+  --line: color-mix(in srgb, var(--pigment) 22%, #55565b);
+  --night-ink: color-mix(in srgb, var(--pigment) 40%, white);
+  --color-white: var(--paper);
+  --color-slate-50: #1a1c20;
+  --color-slate-100: #303338;
+  --color-slate-200: #42464e;
+  --color-slate-300: #656b75;
+  --color-slate-400: #a8afb9;
+  --color-slate-500: #b8bec7;
+  --color-slate-600: #c9cdd4;
+  --color-slate-700: #dadde2;
+  --color-slate-800: #eae9e6;
+  --color-slate-900: #faf7ef;
+  --color-indigo-50: color-mix(in srgb, var(--pigment) 30%, var(--paper));
+  --color-indigo-100: color-mix(in srgb, var(--pigment) 48%, var(--paper));
+  --color-indigo-200: var(--line);
+  --color-indigo-300: var(--night-ink);
+  --color-indigo-400: var(--night-ink);
+  --color-indigo-700: var(--night-ink);
+  --color-indigo-800: var(--night-ink);
+  --color-indigo-900: color-mix(in srgb, var(--night-ink) 65%, white);
+  --color-indigo-950: #fff9ed;
+
+  body { background-color: #151619; color: var(--color-slate-900); }
+  :focus-visible { outline-color: var(--night-ink); }
+  .journal-sheet { border-left-color: var(--night-ink); }
+  .flower-seal, .text-indigo-600, .hover\:text-indigo-600:hover { color: var(--night-ink); }
+  .text-indigo-200 { color: #e4e7f4; }
+  .bg-indigo-700, .hover\:bg-indigo-700:hover, .aria-pressed\:bg-indigo-700[aria-pressed=true] {
+    background-color: color-mix(in srgb, var(--ink) 85%, black);
+  }
+  .bg-indigo-800, .bg-indigo-950 { background-color: color-mix(in srgb, var(--ink) 52%, black); }
+  .bg-slate-700, .hover\:bg-slate-700:hover { background-color: #394150; }
+  .bg-slate-800 { background-color: #19202b; }
+  .bg-slate-900\/50, .bg-slate-900\/60 { background-color: #0009; }
+  .text-white, .aria-pressed\:text-white[aria-pressed=true] { color: white; }
+  .text-white\/80 { color: #fffc; }
+  .aria-pressed\:border-indigo-600[aria-pressed=true] { border-color: var(--night-ink); }
+  option { background: var(--paper); color: var(--color-slate-900); }
+
+  /* 状態色は印刷済みの飾り枠や画像に影響しないようにする */
+  .bg-amber-50, .bg-amber-100, .bg-orange-50, .from-amber-50 {
+    background: #402f1c;
+  }
+  :is(.text-amber-700,.text-amber-800,.text-amber-900,.text-amber-950,.text-orange-800) { color: #ffda95; }
+  .bg-red-50, .bg-rose-50, .hover\:bg-rose-50:hover { background-color: #45232d; }
+  :is(.text-rose-500,.text-rose-600,.text-rose-700,.text-rose-900,.text-red-600,.text-red-700):not(.from-amber-100) { color: #ffacb9; }
+  .bg-teal-50, .bg-emerald-50, .hover\:bg-teal-50:hover, .aria-pressed\:bg-teal-50[aria-pressed=true] { background-color: #163a34; }
+  :is(.text-teal-700,.text-teal-800,.text-teal-900,.text-teal-950,.text-emerald-600,.text-emerald-700,.text-emerald-800,.text-emerald-900):not(.from-emerald-100) { color: #98e7ce; }
+}

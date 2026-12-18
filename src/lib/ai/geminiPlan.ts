@@ -9,6 +9,7 @@ const optionalText = { type: ["string", "null"] };
 const rating = { type: "integer", minimum: 1, maximum: 5 };
 
 export const geminiPlan = object({
+  suggestedSize: { type: "string", enum: ["XS","S","M","L","XL"] },
   summary: text,
   coachingNote: text,
   milestones: { type: "array", minItems: 1, items: object({

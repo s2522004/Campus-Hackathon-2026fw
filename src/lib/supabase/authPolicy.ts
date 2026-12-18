@@ -8,7 +8,7 @@ export function acceptsUser(user: Pick<User, "app_metadata" | "email_confirmed_a
   if (!user || user.is_anonymous) return false;
   const provider = user.app_metadata.provider;
   return provider === "google" ||
-    (devEmailEnabled && provider === "email" && Boolean(user.email_confirmed_at));
+    (provider === "email" && Boolean(user.email_confirmed_at));
 }
 
 // All destinations are constants. OAuth input is never used as a destination.
