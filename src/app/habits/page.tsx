@@ -20,7 +20,7 @@ export default function HabitsPage() {
   const visible = habits.filter(t => !t.deletedAt);
   const titles = new Map(habits.map(t => [t.id, t.title]));
   const logs = snapshot.taskLogs.filter(l => titles.has(l.taskId));
-  const button = "rounded-xl bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 aria-pressed:bg-indigo-600 aria-pressed:text-white";
+  const button = "min-h-11 rounded-xl bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 aria-pressed:bg-indigo-600 aria-pressed:text-white";
   return <section className="mx-auto max-w-3xl space-y-5">
     <Link className="text-sm text-indigo-700" href="/">← ホーム</Link>
     <header className="flex items-center justify-between">
@@ -56,7 +56,7 @@ export default function HabitsPage() {
                 onClick={() => toggleTaskComplete(t.id, slot.key)}>{slot.label} {done ? "✓ 完了済み" : "完了する"}</button>;
             })}
           </div>
-          <div className="flex gap-5 border-t border-slate-100 pt-3 text-sm text-slate-600">
+          <div className="flex flex-wrap gap-5 [&_button]:min-h-11 border-t border-slate-100 pt-3 text-sm text-slate-600">
             <button onClick={() => setEdit(t)}>編集</button>
             <button onClick={() => updateTask(t.id, { isActive: !t.isActive })}>{t.isActive ? "一時停止" : "再開"}</button>
             <button className="text-rose-700" onClick={() => {

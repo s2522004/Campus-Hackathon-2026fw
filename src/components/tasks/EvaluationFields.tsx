@@ -14,7 +14,7 @@ export function EvaluationFields({ value, original, habit, onChange }: {
       <span>1回分の評価</span>
       <output aria-live="polite" className="text-base text-indigo-700">{valid ? "+" + taskExp(value) + " EXP" : "—"}</output>
     </div>
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-3">
       <label>所要時間（分）
         <input className={field} type="number" min={0} max={Number.MAX_SAFE_INTEGER} required
           value={Number.isNaN(value.minutes) ? "" : value.minutes}

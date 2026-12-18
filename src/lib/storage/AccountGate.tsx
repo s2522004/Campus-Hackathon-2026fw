@@ -233,7 +233,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const shell = (
     <>
       <AppHeader />
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-3 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:pb-8">
         {children}
       </main>
       {/* 進化演出と効果音は GoalProvider（AccountGate の中）が必要 */}

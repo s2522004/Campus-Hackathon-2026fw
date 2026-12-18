@@ -63,7 +63,7 @@ export default function ShopPage() {
     && (!category || (f.slot ?? "frame") === category)) ?? [];
   const equipped = shop?.items.find(f => f.equipped && (f.slot ?? "frame") === "frame");
   const history = tab === "購入履歴" && isHydrated ? purchaseHistory(snapshot) : [];
-  return <main className="mx-auto max-w-3xl space-y-5 text-slate-800">
+  return <div className="mx-auto max-w-3xl space-y-5 text-slate-800">
     <Link href="/avatar" className="text-sm font-semibold text-indigo-700">← アバターへ</Link>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">ショップ</h1>
@@ -145,5 +145,5 @@ export default function ShopPage() {
           })}
         </div>
       </>}
-  </main>;
+  </div>;
 }

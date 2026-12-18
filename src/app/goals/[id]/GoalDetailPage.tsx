@@ -277,7 +277,7 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
 
       {/* タスク一覧＆CRUD */}
       <fieldset disabled={!active} className="min-w-0 disabled:[&_button]:opacity-60 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900">登録タスク一覧</h2>
           <button
             type="button"
@@ -307,7 +307,7 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
               return (
                 <li
                   key={task.id}
-                  className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                  className={`flex flex-col gap-2 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
                     completed
                       ? "border-emerald-200 bg-emerald-50/60"
                       : "border-slate-200 bg-white"
@@ -317,7 +317,7 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
                     type="button"
                     aria-pressed={completed}
                     disabled={!active || slots.length !== 1} onClick={() => toggleTaskComplete(task.id, slots[0].key)}
-                    className="flex flex-1 items-start gap-3 text-left"
+                    className="flex min-w-0 flex-1 items-start gap-3 text-left"
                   >
                     {completed ? (
                       <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
@@ -354,20 +354,20 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
                   </button>
 
                   {!slots.length && <span className="text-xs text-slate-500">今日の予定なし</span>}
-                  {slots.length > 1 && <div className="flex max-w-[35%] flex-wrap gap-1">
+                  {slots.length > 1 && <div className="flex flex-wrap gap-1 sm:max-w-[35%]">
                     {slots.map(slot => <button key={slot.key} disabled={!active}
                       aria-pressed={snapshot.taskLogs.some(l => l.taskId === task.id && l.periodKey === slot.key)}
-                      className="rounded-lg bg-slate-100 p-2 text-xs aria-pressed:bg-emerald-600 aria-pressed:text-white"
+                      className="min-h-11 rounded-lg bg-slate-100 p-2 text-xs aria-pressed:bg-emerald-600 aria-pressed:text-white"
                       onClick={() => toggleTaskComplete(task.id, slot.key)}>{slot.label}</button>)}
                   </div>}
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center justify-end gap-1">
                     <button
                       type="button"
                       onClick={() => {
                         setEditingTask(task);
                         setIsTaskModalOpen(true);
                       }}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      className="grid size-11 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-700"
                       aria-label="タスクを編集"
                     >
                       <Edit3 className="h-4 w-4" />
@@ -375,7 +375,7 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
                     <button
                       type="button"
                       onClick={() => { if (window.confirm("タスクを削除しますか？ 過去の記録は残ります。")) deleteTask(task.id); }}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      className="grid size-11 place-items-center rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600"
                       aria-label="タスクを削除"
                     >
                       <Trash2 className="h-4 w-4" />

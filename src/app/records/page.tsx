@@ -108,7 +108,7 @@ export default function RecordsPage() {
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-500">達成率は達成数を達成・未達成の合計で割った値です。休息・スキップ・未確定の予定は含みません。日付は端末の現地時間で表示します。</p>
     </section>
-    <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <section className={card} aria-live="polite">
         <h2 className="font-bold">{current.date.replaceAll("-","/")} の記録</h2>
         <p className="mt-2 text-sm text-slate-600">達成 {current.done.length}件 · 未達成 {current.missed.length}件 · {signed(current.exp)} EXP</p>

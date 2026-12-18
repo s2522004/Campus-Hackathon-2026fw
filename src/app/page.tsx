@@ -79,6 +79,10 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
+      <a href="#today-tasks" className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-800 lg:hidden">
+        今日やることへ ↓
+        <span>{todaysTasks.length ? `残り ${todaysTasks.length - completedTodayCount} 件` : "予定なし"}</span>
+      </a>
       {avatarDemo && (
         <aside className="rounded-2xl bg-indigo-50 px-5 py-3 text-sm text-indigo-950">
           <strong>アバター動作確認用 · 合計 {progress.totalExp} EXP</strong>
@@ -104,7 +108,7 @@ export default function HomePage() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
         {/* 左カラム：3Dアバター＆成長ステータス */}
-        <section className="space-y-4 lg:col-span-5">
+        <section className="min-w-0 space-y-4 lg:col-span-5">
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             <div className="relative bg-gradient-to-b from-indigo-50 via-slate-50 to-white px-5 pt-5">
               <div className="flex items-center justify-between">
@@ -212,7 +216,7 @@ export default function HomePage() {
         </section>
 
         {/* 右カラム：今日のタスク＆目標一覧 */}
-        <section className="space-y-6 lg:col-span-7">
+        <section className="min-w-0 space-y-6 lg:col-span-7">
           {streak && <section className="rounded-3xl border border-teal-200 bg-teal-50 p-5 text-teal-950">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-bold">全体の連続記録</h2>
@@ -226,8 +230,8 @@ export default function HomePage() {
             <p className="mt-1 text-xs leading-5">{streak.day} の集計です。週内自由枠と休息・スキップは全達成の対象外です。単発は期限日のみ対象です。</p>
           </section>}
           {/* 今日取り組むべきタスク */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3">
+          <div id="today-tasks" tabIndex={-1} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
                   今日やること
@@ -255,7 +259,7 @@ export default function HomePage() {
             {exceptions.length > 0 && <section className="mb-4 rounded-xl bg-slate-50 p-3 text-sm">
               <h3 className="font-semibold">今日お休みする予定</h3>
               {exceptions.map(({ task, slot, reason }) => <div className="mt-2 flex items-center justify-between gap-2" key={task.id + slot.key}>
-                <span>{reason === "rest" ? "休息" : "スキップ"} · {task.title} {slot.label}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{reason === "rest" ? "休息" : "スキップ"} · {task.title} {slot.label}</span>
                 <button className="shrink-0 p-2 font-semibold text-indigo-700" onClick={() => changeException(task.id, slot.key, today, null)}>戻す</button>
               </div>)}
             </section>}
@@ -292,13 +296,13 @@ export default function HomePage() {
                             : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/30"
                         }`}
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex min-w-0 items-start gap-2">
                           {completed ? (
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                           ) : (
                             <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" />
                           )}
-                          <div>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
                             <p
                               className={`text-sm font-semibold ${
                                 completed
@@ -314,7 +318,7 @@ export default function HomePage() {
                                 {task.kind === "habit" && "習慣 · "}{scheduleLabel(task)} {slot.label}
                               </span>
                               {parentGoal && (
-                                <span className="truncate max-w-[200px]">
+                                <span className="truncate max-w-full">
                                   目標: {parentGoal.title}
                                 </span>
                               )}
@@ -333,8 +337,8 @@ export default function HomePage() {
                         </span>
                       </button>
                       {!completed && <div className="flex justify-end gap-3 px-2 text-xs text-slate-600">
-                        <button className="py-2" onClick={() => changeException(task.id, slot.key, today, "rest")}>今日は休息</button>
-                        <button className="py-2" onClick={() => changeException(task.id, slot.key, today, "skip")}>スキップ</button>
+                        <button className="min-h-11 px-2" onClick={() => changeException(task.id, slot.key, today, "rest")}>今日は休息</button>
+                        <button className="min-h-11 px-2" onClick={() => changeException(task.id, slot.key, today, "skip")}>スキップ</button>
                       </div>}
                     </li>
                   );
@@ -346,17 +350,17 @@ export default function HomePage() {
           {undoable.length > 0 && <details className="rounded-2xl bg-white p-5">
             <summary className="cursor-pointer font-semibold">今日の達成記録（{undoable.length}件）</summary>
             {undoable.map(log => <div key={log.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
-              <span>{snapshot.tasks.find(t => t.id === log.taskId)?.title} {log.slotLabel}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{snapshot.tasks.find(t => t.id === log.taskId)?.title} {log.slotLabel}
                 {log.target && <strong>　{log.actual} {log.target.unit}</strong>}　+{log.expEarned} EXP</span>
               <button className="shrink-0 p-2 text-indigo-700" onClick={() => toggleTaskComplete(log.taskId, log.periodKey)}>取り消す</button>
             </div>)}
           </details>}
           {snapshot.expLogs.some(l => l.coinDelta !== undefined) && <details className="rounded-2xl bg-white p-5">
-            <summary className="cursor-pointer font-semibold">タスク報酬の履歴</summary>
+            <summary className="cursor-pointer font-semibold">報酬・購入の履歴</summary>
             <p className="my-2 text-xs text-slate-600">レベル到達分を含みます。取り消した報酬はマイナスで表示します。</p>
             <ul className="max-h-64 divide-y divide-slate-100 overflow-auto">
               {snapshot.expLogs.filter(l => l.coinDelta !== undefined).map(l => <li key={l.id} className="py-2 text-sm">
-                <div className="break-words">{formatLocalDate(new Date(l.createdAt))} · {l.sourceType === "bonus" ? "ボーナス" : l.sourceType === "adjustment" ? "取消" : "達成"} · {l.note}</div>
+                <div className="break-words">{formatLocalDate(new Date(l.createdAt))} · {l.sourceType === "purchase" ? "購入" : l.sourceType === "bonus" ? "ボーナス" : l.sourceType === "adjustment" ? "取消" : "達成"} · {l.note}</div>
                 <span className="font-semibold text-indigo-700">{l.expDelta > 0 ? "+" : ""}{l.expDelta} EXP</span>
                 <span className="ml-3 font-semibold text-amber-800">{(l.coinDelta ?? 0) > 0 ? "+" : ""}{l.coinDelta} Coin</span>
               </li>)}
