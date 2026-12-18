@@ -128,6 +128,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   assert.match(loginPage.headers.get("content-security-policy"), /frame-ancestors 'self'/);
   assert.equal(loginPage.headers.get("referrer-policy"), "no-referrer");
   const html = await loginPage.text();
+  assert.doesNotMatch(html, /demo@example\.com|GoalDemo2026!/);
   assert.match(html, /Googleでログイン/);
   assert.match(html, /メールでログイン/);
   assert.match(html, /新規登録/);

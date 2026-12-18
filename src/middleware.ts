@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { localDemo } from "@/lib/supabase/config";
+import { localDemo, videoDemo } from "@/lib/supabase/config";
 import { landingPage } from "@/lib/supabase/authPolicy";
 import { serverSession, verifiedUser, initializeAccount } from "@/lib/supabase/server";
 
@@ -22,6 +22,14 @@ export async function middleware(request: NextRequest) {
     if (mediaType !== "application/json") {
       return NextResponse.json({ code: "JSON_REQUIRED", error: "JSON形式で送信してください。" }, { status: 415, headers });
     }
+  }
+  if (videoDemo && !api) {
+    if (login) {
+      const response = NextResponse.next();
+      response.cookies.delete("ge-video");
+      return response;
+    }
+    if (!request.cookies.has("ge-video")) return NextResponse.redirect(new URL("/login", request.url));
   }
   if (pathname === "/auth/callback") return NextResponse.next();
   if (localDemo) return login || pathname === "/onboarding"

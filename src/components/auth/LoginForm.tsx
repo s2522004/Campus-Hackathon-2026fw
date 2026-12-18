@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Sparkles, LoaderCircle } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { config } from "@/lib/supabase/config";
+import { config, videoDemo } from "@/lib/supabase/config";
 import { EmailForm } from "./EmailForm";
 import { LogoutButton } from "./LogoutButton";
 
@@ -41,6 +41,9 @@ export function LoginForm({ message, retry }: { message: string; retry: boolean 
         </div>
         <h1 className="mt-5 text-3xl font-bold tracking-tight text-indigo-950">Goal Evolution</h1>
         <p className="mb-8 mt-3 text-sm leading-6 text-slate-600">毎日の小さな達成が，あなたの未来を変える．</p>
+        {videoDemo ? (
+          <EmailForm busy={emailBusy} setBusy={setEmailBusy} />
+        ) : <>
         <button onClick={signIn} disabled={!config || busy || emailBusy} aria-busy={busy}
           className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-300 px-3 font-semibold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60">
           {busy && <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden />}
@@ -53,6 +56,7 @@ export function LoginForm({ message, retry }: { message: string; retry: boolean 
           <button className="underline" onClick={() => location.replace("/")}>再試行</button><LogoutButton />
         </div>}
         {config && !busy && <EmailForm busy={emailBusy} setBusy={setEmailBusy} />}
+        </>}
       </section>
     </main>
   );
