@@ -12,6 +12,8 @@
  * 全身画像のときは浮かせずに足を地面につけ、呼吸・体重移動・ふとした仕草（跳ねる・首をかしげる・横を見る）で
  * 生きている感じを出す。達成時は回転せず、ためてジャンプして着地する。
  * 生成画像は無地の背景なので、ふちから背景色を塗りつぶして透明にし、人物だけを浮かせる。
+ * 予定を詰め込みすぎているとき（tired）は、画像を作り直さずに疲れた様子にする：
+ * 顔色を少し青白く暗く・頭の横に汗のしずく・頭の上にどんより線・ゆっくり重い呼吸でうなだれる・オーラと光の粒を弱く。
  *
  * 似せる役は画像、雰囲気づくりは 3D、と役割を分けている。
  */
@@ -33,6 +35,8 @@ interface AvatarStage25DProps {
   /** 値が増えるたびに達成リアクション（ジャンプ＆回転・光の粒がはじける・オーラが光る）を再生 */
   celebrationTrigger?: number;
   heightClassName?: string;
+  /** 予定を詰め込みすぎて疲れているか（切り替わるときは、ゆっくり疲れた様子になる・戻る） */
+  tired?: boolean;
 }
 
 const CARD_SIZE = 2.5;
@@ -47,9 +51,15 @@ export function AvatarStage25D({
   stage,
   celebrationTrigger = 0,
   heightClassName = "h-80 sm:h-96",
+  tired = false,
 }: AvatarStage25DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const celebrateRef = useRef(0);
+  /** 疲れ具合の目標値（0 = 元気、1 = 疲れている）。シーンを作り直さずに切り替える */
+  const tiredRef = useRef(tired ? 1 : 0);
+  useEffect(() => {
+    tiredRef.current = tired ? 1 : 0;
+  }, [tired]);
   /** true になったら次のフレームで光の粒をはじけさせる */
   const burstPendingRef = useRef(false);
 
@@ -158,7 +168,12 @@ export function AvatarStage25D({
       });
     const cardMaterial = new THREE.ShaderMaterial({
       // 全身画像は人物の形で切り抜いてあるので、ふちのぼかし（角丸の枠）は使わない
-      uniforms: { map: { value: imageTexture }, feather: { value: 0.16 }, useFrame: { value: fullBody ? 0 : 1 } },
+      uniforms: {
+        map: { value: imageTexture },
+        feather: { value: 0.16 },
+        useFrame: { value: fullBody ? 0 : 1 },
+        tired: { value: 0 },
+      },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
@@ -167,13 +182,18 @@ export function AvatarStage25D({
         }
       `,
       // 角丸の四角でふちを透明にぼかし、生成画像の背景を周囲になじませる
+      // 疲れているときは、色を少し抜いて青白く・少し暗くする（顔色が悪い感じ）
       fragmentShader: /* glsl */ `
         uniform sampler2D map;
         uniform float feather;
         uniform float useFrame;
+        uniform float tired;
         varying vec2 vUv;
         void main() {
           vec4 color = texture2D(map, vUv);
+          float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 pale = vec3(gray) * vec3(0.86, 0.93, 1.06);
+          color.rgb = mix(color.rgb, pale, 0.35 * tired) * (1.0 - 0.1 * tired);
           if (useFrame < 0.5) {
             if (color.a < 0.01) discard;
             gl_FragColor = color;
@@ -197,6 +217,22 @@ export function AvatarStage25D({
     const card = new THREE.Mesh(cardGeometry, cardMaterial);
     card.position.y = fullBody ? FLOOR_Y : CARD_Y;
     stageGroup.add(card);
+
+    // ---- 疲れたときの汗のしずくと、どんより線（ふだんは見えない） --------------
+    // うなだれて画像の上の方が手前に傾いても隠れないよう、いつも画像より手前に描く
+    const sweat = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: createSweatTexture(), transparent: true, opacity: 0, depthWrite: false, depthTest: false }),
+    );
+    sweat.renderOrder = 10;
+    sweat.scale.set(0.15, 0.2, 1);
+    stageGroup.add(sweat);
+    const gloom = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: createGloomTexture(), transparent: true, opacity: 0, depthWrite: false, depthTest: false }),
+    );
+    gloom.renderOrder = 10;
+    stageGroup.add(gloom);
+    const sweatMaterial = sweat.material;
+    const gloomMaterial = gloom.material;
 
     // ---- 足元の影と魔法陣 ---------------------------------------------------
     const shadow = new THREE.Mesh(
@@ -356,20 +392,27 @@ export function AvatarStage25D({
     type Gesture = "hop" | "lean" | "look";
     let gesture: { kind: Gesture; start: number; dir: number } | null = null;
     let nextGestureAt = 3 + Math.random() * 3;
+    /** 今の疲れ具合（0〜1）。tiredRef に向かってゆっくり近づく */
+    let tiredAmount = tiredRef.current;
+    /** 呼吸の進み具合。疲れると呼吸がゆっくりになるので、時刻ではなく進んだ量で持つ */
+    let breathPhase = 0;
 
     /** 全身の姿勢（足元が原点）。呼吸・体重移動・仕草・達成時のジャンプを重ねる */
-    const animateBody = (t: number, motion: number) => {
-      // 呼吸：約3秒で1回。吸うと少し縦に伸び、横は少し細くなる
-      const breath = Math.sin(t * 2.1) * motion;
-      let sx = 1 - breath * 0.007;
-      let sy = 1 + breath * 0.014;
-      // 体重移動：ゆっくり左右に重心が動く
-      let lean = (Math.sin(t * 0.55) * 0.018 + Math.sin(t * 1.3) * 0.006) * motion;
-      let turn = Math.sin(t * 0.37) * 0.06 * motion;
+    const animateBody = (t: number, motion: number, tiredness: number) => {
+      // 呼吸：約3秒で1回。吸うと少し縦に伸び、横は少し細くなる（疲れていると、ゆっくり深いため息のよう）
+      const breath = Math.sin(breathPhase) * motion;
+      let sx = 1 - breath * 0.007 * (1 + tiredness * 0.6);
+      let sy = 1 + breath * 0.014 * (1 + tiredness * 0.6);
+      // 疲れているときは少し背が縮んでうなだれる
+      sy *= 1 - 0.03 * tiredness;
+      sx *= 1 + 0.012 * tiredness;
+      // 体重移動：ゆっくり左右に重心が動く（疲れていると動きが小さい）
+      let lean = (Math.sin(t * 0.55) * 0.018 + Math.sin(t * 1.3) * 0.006) * motion * (1 - 0.5 * tiredness);
+      let turn = Math.sin(t * 0.37) * 0.06 * motion * (1 - 0.5 * tiredness);
       let lift = 0;
 
-      // ふとした仕草
-      if (motion && !gesture && celebrateRef.current <= 0.001 && t >= nextGestureAt) {
+      // ふとした仕草（疲れているときは、元気な仕草をしない）
+      if (motion && !gesture && tiredness < 0.5 && celebrateRef.current <= 0.001 && t >= nextGestureAt) {
         const kinds: Gesture[] = ["hop", "lean", "look"];
         gesture = { kind: kinds[Math.floor(Math.random() * kinds.length)], start: t, dir: Math.random() < 0.5 ? -1 : 1 };
       }
@@ -443,30 +486,61 @@ export function AvatarStage25D({
         spin = 0;
       }
 
+      // 疲れ具合をゆっくり変える。達成したときのジャンプの間は元気になる
+      tiredAmount += (tiredRef.current - tiredAmount) * Math.min(1, delta * 1.5);
+      const tiredness = tiredAmount * (1 - flash);
+      breathPhase += delta * (2.1 - 0.9 * tiredness) * motion;
+      cardMaterial.uniforms.tired.value = tiredness;
+
       tilt.x += (tilt.targetX - tilt.x) * 0.08;
       tilt.y += (tilt.targetY - tilt.y) * 0.08;
       // 全身は足を地面につけて立っているので、前後には傾けない
       stageGroup.rotation.x = fullBody ? 0 : tilt.x;
       stageGroup.rotation.y = tilt.y + Math.sin(t * 0.6) * 0.08 * motion;
 
-      const float = fullBody ? 0 : Math.sin(t * 1.6) * 0.06 * motion;
+      // 胸から上の画像は、疲れていると浮き方が小さく、下がり気味になる
+      const float = fullBody ? 0 : Math.sin(t * 1.6) * 0.06 * motion * (1 - 0.6 * tiredness) - 0.08 * tiredness;
+      // 頭のあたりの位置（汗としずくとどんより線を置く場所。画像の中の顔の位置のおおよそ）
+      let headX = 0;
+      let headTop = CARD_Y + 1.0;
+      let headWidth = 1.2;
+      let headHeight = 1.0;
       if (fullBody) {
-        const pose = animateBody(t, motion);
+        const pose = animateBody(t, motion, tiredness);
         card.position.y = FLOOR_Y + pose.lift;
         card.scale.set(bodyScale.x * pose.sx, bodyScale.y * pose.sy, 1);
         card.rotation.z = pose.lean;
         card.rotation.y = pose.turn;
+        // 疲れているときは上半身が少し前に倒れる（うなだれる）
+        card.rotation.x = 0.1 * tiredness;
         const s = 1 - Math.min(0.5, pose.lift * 0.9);
         shadow.scale.set(s, 0.55 * s, 1);
+        const figureHeight = CARD_SIZE * bodyScale.y * pose.sy;
+        const figureWidth = CARD_SIZE * bodyScale.x * pose.sx;
+        headTop = card.position.y + figureHeight * 0.98;
+        headX = -Math.sin(pose.lean) * figureHeight * 0.85;
+        headWidth = figureWidth * 0.8;
+        headHeight = figureHeight * 0.24;
       } else {
         card.position.y = CARD_Y + float + jump;
         card.rotation.y = spin;
+        card.rotation.x = 0.12 * tiredness;
         shadow.scale.set(1 - float - jump * 0.4, 0.55 * (1 - float - jump * 0.4), 1);
+        headTop = card.position.y + 1.0;
       }
+
+      // 汗のしずく：頭の右横からゆっくり流れ落ちて消える（約2.4秒ごと）
+      const drip = ((t % 2.4) + 2.4) % 2.4 / 2.4;
+      sweat.position.set(headX + headWidth * 0.48, headTop - headHeight * 0.35 - drip * headHeight * 0.3, 0.2);
+      sweatMaterial.opacity = tiredness * Math.sin(drip * Math.PI) * (motion ? 1 : 0.8);
+      // どんより線：頭の上半分に重ねて、ゆっくり濃くなったり薄くなったりする
+      gloom.position.set(headX - headWidth * 0.05, headTop - headHeight * 0.32, 0.15);
+      gloom.scale.set(headWidth * 0.62, headHeight * 0.72, 1);
+      gloomMaterial.opacity = tiredness * (0.7 + Math.sin(t * 1.8) * 0.15 * motion);
 
       const pulse = 1 + Math.sin(t * 2.2) * 0.05 * (0.5 + intensity) + flash * 0.25;
       aura.scale.set(pulse, pulse, 1);
-      auraMaterial.opacity = Math.min(1, auraBaseOpacity + flash * 0.5);
+      auraMaterial.opacity = Math.min(1, auraBaseOpacity * (1 - 0.45 * tiredness) + flash * 0.5);
 
       // はじけた光の粒：外へ飛んで、少し落ちながら消える
       if (burstLife > 0) {
@@ -490,7 +564,7 @@ export function AvatarStage25D({
 
       if (motion) {
         for (let i = 0; i < particleCount; i++) {
-          positions[i * 3 + 1] += speeds[i] * delta;
+          positions[i * 3 + 1] += speeds[i] * delta * (1 - 0.6 * tiredness);
           positions[i * 3] += Math.sin(t * 1.5 + i) * 0.002;
           if (positions[i * 3 + 1] > CARD_Y + CARD_SIZE / 2 + 0.4) resetParticle(positions, speeds, i, false);
         }
@@ -573,6 +647,56 @@ function createRadialTexture(stops: [number, string][]): THREE.CanvasTexture {
   stops.forEach(([offset, color]) => g.addColorStop(offset, color));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** 汗のしずく（水色のしずく形・白いハイライト） */
+function createSweatTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 96;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  ctx.beginPath();
+  ctx.moveTo(48, 8);
+  ctx.bezierCurveTo(60, 40, 84, 62, 84, 86);
+  ctx.arc(48, 86, 36, 0, Math.PI, false);
+  ctx.bezierCurveTo(12, 62, 36, 40, 48, 8);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, 8, 0, 122);
+  g.addColorStop(0, "#e0f2fe");
+  g.addColorStop(1, "#7cc4f5");
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#3b8fd9";
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.beginPath();
+  ctx.ellipse(34, 84, 7, 12, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** どんより線（漫画で落ち込んだときに顔にかかる縦線。上が濃く、下へ消える） */
+function createGloomTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  const lengths = [70, 104, 86, 120, 92, 112, 78, 98, 66];
+  lengths.forEach((length, i) => {
+    const x = 20 + i * 27;
+    const g = ctx.createLinearGradient(0, 0, 0, length);
+    g.addColorStop(0, "rgba(76,70,160,0.95)");
+    g.addColorStop(1, "rgba(76,70,160,0)");
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, 4);
+    ctx.lineTo(x, length);
+    ctx.stroke();
+  });
   return new THREE.CanvasTexture(canvas);
 }
 
