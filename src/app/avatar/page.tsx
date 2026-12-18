@@ -61,6 +61,9 @@ export default function AvatarPage() {
   return (
     <div className="space-y-6">
       <AvatarRefreshNotice />
+      <Link href="/shop" className="block rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800">
+        ショップ · プロフィールの飾り枠を選ぶ →
+      </Link>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
         {/* アバター（2.5D） */}
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-7">

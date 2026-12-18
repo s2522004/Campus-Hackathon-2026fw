@@ -64,6 +64,9 @@ test("初回保存の集計を信用せず、更新後は同じ版の残高・�
   };
   assert.equal(avatarGrowth("u", 1, state, 100).coins, 100);
   const g = avatarGrowth("u", 2, state, 100);
+  const shop = avatarGrowth("u", 3, {...state,shopState:{owned:["frame_mint","frame_night"],equipped:"frame_night"}},100);
+  assert.deepEqual(shop.unlockedItemIds,["frame_mint","frame_night"]);
+  assert.deepEqual(shop.equippedItemIds,["frame_night"]);
   assert.deepEqual([g.stateVersion,g.level,g.completedTaskCount,g.completedGoalCount,g.currentStreak,
     g.coins,g.coinDebt,g.conditions.vitality,g.goalConditions.a], [2,2,1,2,3,0,4,45,70]);
   assert.throws(() => avatarGrowth("other", 2, state, 100));
@@ -138,4 +141,16 @@ test("アバター専用デモは全例を配信し、再購読では状態だ�
   stream.subscribe(value => received.push(value));
   assert.equal(received.at(-1).growth.level, 2);
   assert.deepEqual(received.at(-1).events, []);
+});
+
+import { purchaseBlock } from "../out/tests/domain/shop.js";
+
+test("ショップの表示判定は残高・レベル・販売期間・所有を区別", () => {
+  const shop = {balance:30,level:1};
+  const item = {price:30,level:1,selling:true};
+  assert.equal(purchaseBlock(shop,item),"");
+  assert.match(purchaseBlock({...shop,balance:-5},item),/35 Coin/);
+  assert.match(purchaseBlock(shop,{...item,level:2}),/Lv.2/);
+  assert.match(purchaseBlock(shop,{...item,selling:false}),/期間外/);
+  assert.match(purchaseBlock(shop,{...item,owned:true,selling:false}),/購入済み/);
 });

@@ -148,7 +148,7 @@ export interface ExpLog {
   periodKey?: string;
   id: string;
   userId: string;
-  sourceType: "task_complete" | "bonus" | "adjustment";
+  sourceType: "task_complete" | "bonus" | "adjustment" | "purchase";
   sourceId: string;
   expDelta: number;
   note: string;
@@ -196,6 +196,7 @@ export interface AiProposedPlan {
 
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
+  shopState?: { owned: string[]; equipped: string | null };
   weeklyReports?: Record<string, import("./progression/weeklyReport").WeeklyReport>;
   conditionState?: import("./progression/conditions").ConditionState;
   streakState?: import("./progression/streak").StreakState;

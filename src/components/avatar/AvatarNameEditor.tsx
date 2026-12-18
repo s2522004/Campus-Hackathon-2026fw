@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { frameStyle } from "@/domain/shop";
 import { Check, Pencil, X } from "lucide-react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 
@@ -27,7 +28,7 @@ export function AvatarNameEditor({ className = "" }: { className?: string }) {
   if (draft === null) {
     return (
       <div className={`group flex items-center gap-1 ${className}`}>
-        <h1 className="truncate text-lg font-bold text-slate-900">{name}</h1>
+        <h1 className={`text-lg font-bold ${frameStyle(snapshot.shopState?.equipped)}`}>{name}</h1>
         <button
           type="button"
           onClick={() => setDraft(name)}

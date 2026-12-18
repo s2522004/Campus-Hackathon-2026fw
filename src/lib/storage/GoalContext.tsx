@@ -62,7 +62,10 @@ function canAssignTask(state: AppDataSnapshot, goalId: string, milestoneId?: str
 
 type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status" | "priority" | "criterion" | "archivedFrom">>;
 
+import type { ChangeFrame, FrameRequest, Shop } from "@/domain/shop";
+
 interface GoalContextValue {
+  changeFrame?: (request: FrameRequest) => Promise<Shop>;
   snapshot: AppDataSnapshot;
   isHydrated: boolean;
   /**
@@ -124,11 +127,12 @@ interface GoalContextValue {
 
 const GoalContext = createContext<GoalContextValue | null>(null);
 
-export function GoalProvider({ children, initial, onSave, onRecord, saving = false }: {
+export function GoalProvider({ children, initial, onSave, onRecord, onFrame, saving = false }: {
   saving?: boolean;
   children: React.ReactNode;
   initial?: AppDataSnapshot;
   onSave?: (next: AppDataSnapshot, committed: (saved: AppDataSnapshot) => void) => void;
+  onFrame?: ChangeFrame;
   onRecord?: (command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) => void;
 }) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
@@ -506,6 +510,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
   }, []);
 
   const value: GoalContextValue = {
+    changeFrame: onFrame ? request => onFrame(request, snapshot, setSnapshot) : undefined,
     snapshot,
     isHydrated,
     progress,
