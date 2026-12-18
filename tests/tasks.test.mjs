@@ -502,3 +502,81 @@ test("週間レポートは前週月曜から日曜までを比較し週別に�
   assert.equal(edited.taskLogs,state.taskLogs);
   assert.deepEqual(updateWeeklyReport(edited,start,today,null).weeklyReports,{});
 });
+
+import { suggestSize, finishGoal, trophies } from "../out/tests/domain/goals/rewards.js";
+
+test("規模案の期間境界と負担、登録時の固定、本人の記録と初回のみのトロフィー", () => {
+  const start = "2026-01-01";
+  assert.deepEqual([null,"2026-01-08","2026-01-31","2026-04-01","2026-06-30"]
+    .map(day => suggestSize(start,day,[])),["XS","S","M","L","XL"]);
+  assert.equal(suggestSize(start,null,[{evaluation:{minutes:60,difficulty:4}}]),"S");
+  const state = createAvatarDemoSnapshot();
+  const userId = state.profile.id;
+  const goal = {id:"g",userId,title:"Original",status:"active",rewardSize:"M"};
+  state.goals = [goal];
+  state.tasks = [{id:"t",goalId:"g",userId}];
+  state.taskLogs = [{taskId:"t",userId:"other"}];
+  assert.equal(trophies(finishGoal(state,goal,"XL",true,start)).length,0);
+  state.taskLogs.push({taskId:"t",userId});
+  assert.equal(trophies(finishGoal(state,goal,"XL",false,start)).length,0);
+  const done = finishGoal(state,goal,"XL",true,start);
+  assert.equal(done.profile.totalExp,state.profile.totalExp+500);
+  assert.equal(trophies(done)[0].coinDelta,200);
+  const again = finishGoal({...done,goals:[goal]},goal,"XL",true,start);
+  assert.equal(trophies(again).length,1);
+  const old = {...goal,rewardExcluded:true};
+  assert.equal(trophies(finishGoal({...state,goals:[old]},old,"M",true,start)).length,0);
+});
+
+import { continueGoal, previousGoal } from "../out/tests/domain/goals/continuation.js";
+import { applyApprovedGoalPlan as registerNext } from "../out/tests/lib/storage/localRepository.js";
+
+test("達成後は選んだ繰り返しだけを別IDの習慣に変換し、付与・履歴・重複を防ぐ", () => {
+  const state = createAvatarDemoSnapshot();
+  const userId = state.profile.id;
+  state.goals = [{id:"g",userId,status:"completed"}];
+  const source = {id:"t",userId,goalId:"g",title:"読む",isActive:true,frequencyType:"daily",
+    conditionTags:["goalEngagement"],exceptions:[{}],pendingFrequency:{from:"2027-01-01"},
+    schedule:{start:"2026-01-01",end:"2026-12-31",weekdays:[5],labels:["朝","夜"]}};
+  state.tasks = [source,{...source,id:"w",frequencyType:"weekly",schedule:{weeklyCount:3}},
+    {...source,id:"once",frequencyType:"once"},{...source,id:"deadline",frequencyType:"deadline"},
+    {...source,id:"foreign",userId:"other"},{...source,id:"paused",isActive:false}];
+  const now = new Date("2026-12-31T23:30:00+09:00");
+  let seq = 0;
+  const copy = (s,ids) => continueGoal(s,"g",ids,now,() => "new"+(++seq));
+  for (const bad of ["once","deadline","foreign","paused","absent"]) assert.equal(copy(state,["t",bad]),state);
+  const saved = copy(state,["t","t","w"]);
+  const [daily,weekly] = saved.tasks;
+  assert.equal(saved.tasks.length,state.tasks.length+2);
+  assert.equal(daily.kind,"habit");
+  assert.deepEqual(daily.origin,{goalId:"g",taskId:"t"});
+  assert.deepEqual(daily.schedule,{start:"2027-01-01",weekdays:[5],labels:["朝","夜"]});
+  assert.deepEqual(weekly.schedule,{start:"2027-01-04",weeklyCount:3});
+  assert.equal(daily.goalId,null);
+  assert.equal(daily.pendingFrequency,undefined);
+  assert.equal(daily.exceptions,undefined);
+  assert.deepEqual(daily.conditionTags,[]);
+  assert.equal(saved.tasks[2],source);
+  for (const key of ["expLogs","taskLogs","profile","goals"]) assert.equal(saved[key],state[key]);
+  assert.equal(copy(saved,["t"]),saved);
+  const ended = copy(saved,null);
+  assert.equal(ended.goals[0].archivedFrom,"completed");
+  assert.equal(ended.goals[0].status,"archived");
+  assert.equal(ended.tasks,saved.tasks);
+  assert.equal(copy(ended,["w"]),ended);
+});
+
+test("次の目標は別IDで達成済みの本人の目標にだけリンクする", () => {
+  const s = createAvatarDemoSnapshot();
+  const goal = {id:"g",userId:s.profile.id,status:"completed"};
+  s.goals = [goal];
+  const input = {title:"次",description:"",category:"study",deadline:null,tasks:[],milestones:[],previousGoalId:"g"};
+  const {createdGoal,nextSnapshot} = registerNext(s,input);
+  assert.notEqual(createdGoal.id,goal.id);
+  assert.equal(createdGoal.previousGoalId,"g");
+  assert.equal(previousGoal(nextSnapshot,"g"),goal);
+  assert.equal(s.goals.length,1);
+  for (const patch of [{status:"active"},{userId:"other"},{deletedAt:"past"}]) {
+    assert.equal(registerNext({...s,goals:[{...goal,...patch}]},input).createdGoal.previousGoalId,undefined);
+  }
+});

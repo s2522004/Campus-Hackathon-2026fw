@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { previousGoal } from "@/domain/goals/continuation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +22,9 @@ import type {
 } from "@/domain/types";
 import { startTaskReview } from "@/lib/ai/taskSuggestions";
 import { editedPlanSchema } from "@/lib/ai/schemas";
+import { GoalSizePicker } from "./GoalSizePicker";
+import { suggestSize, rewardLabel, type GoalSize } from "@/domain/goals/rewards";
+import { formatLocalDate } from "@/domain/tasks/schedule";
 import { defaultEvaluation } from "@/domain/progression/evaluation";
 import { defaultTags } from "@/domain/progression/conditions";
 import { ConditionFields } from "@/components/tasks/ConditionFields";
@@ -46,7 +50,9 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
   const externalProvider = consent && consent === provider ? consent : undefined;
   const providerName = provider === "gemini" ? "Google Gemini" : "OpenAI";
   const router = useRouter();
-  const { saveGoalPlan, isHydrated } = useGoalStore();
+  const { snapshot, saveGoalPlan, isHydrated } = useGoalStore();
+  const from = useSearchParams().get("from");
+  const previous = previousGoal(snapshot, from);
 
   const [priority, setPriority] = useState<GoalPriority>("normal");
   const [criterion, setCriterion] = useState("");
@@ -74,6 +80,10 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
   const [milestones, setMilestones] = useState<AiMilestoneDraft[]>([]);
   const [tasks, setTasks] = useState<AiTaskDraft[]>([]);
 
+  const [size, chooseSize] = useState<GoalSize>();
+  const [aiSize, setAiSize] = useState<GoalSize>();
+  const suggested = step === 3 && aiSize ? aiSize : suggestSize(formatLocalDate(), deadline, step === 3 ? tasks : []);
+  const rewardSize = size ?? suggested;
   const submitting = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -83,9 +93,10 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
 
   function submitPlan(plan: Parameters<typeof saveGoalPlan>[0]) {
     if (!isHydrated || submitting.current) return;
+    if (!window.confirm(`目標の規模を ${rewardLabel(rewardSize)} で確定して登録しますか？登録後の規模変更はできません。`)) return;
     submitting.current = true;
     setErrorMsg(null);
-    saveGoalPlan(plan, goal => {
+    saveGoalPlan({ ...plan, rewardSize, previousGoalId: previous?.id }, goal => {
       if (mounted.current) router.push(`/goals/${goal.id}`);
     }, () => {
       submitting.current = false;
@@ -158,6 +169,7 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
       });
       if (!res.ok) throw new Error("計画の生成に失敗しました");
       const data = await res.json();
+      setAiSize(data.suggestedSize);
       setPlanSummary(data.summary ?? "");
       setCoachingNote(data.coachingNote ?? "");
       setMilestones(data.milestones ?? []);
@@ -237,6 +249,10 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {from && <p className="break-words rounded-xl bg-teal-50 p-4 text-sm text-teal-900">
+        {previous ? `「${previous.title}」の次の目標です。登録すると両方の目標から行き来できます。`
+          : "元の達成済み目標が見つからないため、独立した目標として登録します。"}
+      </p>}
       {step !== 1 && <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between text-xs font-semibold sm:text-sm">
           <StepBadge num={1} active={false} done label="目標を入力" />
@@ -328,6 +344,7 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
           </div>
 
           <GoalFields priority={priority} criterion={criterion} onPriority={setPriority} onCriterion={setCriterion} />
+          <GoalSizePicker value={rewardSize} suggested={suggested} change={chooseSize} />
           {provider ? (
             <div className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-slate-700">
               <label className="flex items-center gap-2 font-semibold">
@@ -492,6 +509,8 @@ export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | n
           <div className="space-y-3">
             <h3 className="font-semibold">{title}（期限 {deadline || "なし"}）</h3>
             <GoalFields priority={priority} criterion={criterion} onPriority={setPriority} onCriterion={setCriterion} />
+            {aiSize && <p className="text-sm text-indigo-700">AIの規模案は {aiSize} です。最終的な規模は自分で選べます。</p>}
+            <GoalSizePicker value={rewardSize} suggested={suggested} change={chooseSize} />
             <details className="text-sm text-slate-600">
               <summary className="cursor-pointer">回答を確認する</summary>
               {questions.map(q => <p className="mt-2 break-words" key={q.id}>{q.question}　{answers[q.id] || "未回答"}</p>)}

@@ -226,6 +226,7 @@ export async function generateGoalPlan(
 
 出力JSON形式:
 {
+  "suggestedSize": "努力量・難易度・期間で規模を提案。目安は1週間未満XS、1か月未満S、3か月未満M、6か月未満L、以上XL。記号だけを返す",
   "summary": "計画全体のわかりやすい要約（2文程度）",
   "coachingNote": "継続のコツや応援メッセージ（1〜2文）",
   "milestones": [

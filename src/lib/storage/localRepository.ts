@@ -9,6 +9,7 @@ import type {
   Task,
   TaskLog,
 } from "@/domain/types";
+import { previousGoal } from "../../domain/goals/continuation";
 import { available, canUndo, meetsTarget } from "../../domain/tasks/records";
 import { evaluatedFields, evaluationVersion, taskReward } from "../../domain/progression/evaluation";
 import { defaultTags } from "../../domain/progression/conditions";
@@ -194,6 +195,8 @@ export function applyApprovedGoalPlan(
     category: GoalCategory;
     description: string;
     deadline: string | null;
+    previousGoalId?: string;
+    rewardSize?: Goal["rewardSize"];
     priority?: Goal["priority"];
     criterion?: string;
     answers?: Record<string, string>;
@@ -213,6 +216,8 @@ export function applyApprovedGoalPlan(
     description: params.description.trim(),
     deadline: params.deadline || null,
     status: "active",
+    previousGoalId: previousGoal(snapshot, params.previousGoalId)?.id,
+    rewardSize: params.rewardSize,
     priority: params.priority ?? "normal",
     criterion: params.criterion?.trim() || undefined,
     aiContext: params.answers ? { answers: params.answers } : undefined,

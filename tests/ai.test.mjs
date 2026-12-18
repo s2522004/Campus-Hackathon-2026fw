@@ -153,8 +153,11 @@ test("明示した接続先だけを使い、429・タイムアウト・不正�
       questionLabels: { q1: "時間帯", q2: "空欄の質問" } };
     const response = text => Response.json(provider === "gemini"
       ? { candidates: [{ content: { parts: [{ text }] } }] } : { choices: [{ message: { content: text } }] });
-    reply = () => response(JSON.stringify(plan));
-    assert.equal((await generateGoalPlan(approved)).source, provider);
+    reply = () => response(JSON.stringify({...plan,suggestedSize:"M"}));
+    const sized = await generateGoalPlan(approved);
+    assert.equal(sized.source, provider);
+    assert.equal(sized.suggestedSize,"M");
+    assert.equal(aiProposedPlanSchema.safeParse({...plan,suggestedSize:"XXL"}).success,false);
     const { url, init } = calls.at(-1);
     assert.ok(init.signal instanceof AbortSignal);
     assert.equal(init.redirect, "error");

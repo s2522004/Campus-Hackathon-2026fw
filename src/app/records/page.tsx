@@ -1,6 +1,7 @@
 "use client";
 
 import { reviewCandidates } from "@/domain/tasks/review";
+import { trophies } from "@/domain/goals/rewards";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
@@ -38,6 +39,7 @@ export default function RecordsPage() {
     }
   }, [current.date, isHydrated, length]);
   if (!isHydrated) return <p role="status">記録を読み込んでいます…</p>;
+  const awards = trophies(snapshot);
   const max = Math.max(1, ...days.map(d => d.done.length));
   const streak = snapshot.streakState?.records.find(r => r.scope === "user" && r.unit === "day");
   const goals = snapshot.goals.filter(g => !g.deletedAt && g.status !== "archived");
@@ -54,6 +56,14 @@ export default function RecordsPage() {
           className="rounded-lg px-5 py-2 text-slate-600 aria-pressed:bg-white aria-pressed:text-indigo-700 aria-pressed:shadow-sm">{n}日間</button>)}
       </div>
     </div>
+    <details className={card}>
+      <summary className="cursor-pointer font-bold">🏆 目標達成トロフィー · 累計 {awards.length}個</summary>
+      {!awards.length && <p className="mt-3 text-sm">目標のタスクを1件以上達成し、目標詳細で達成条件を確認すると獲得できます。</p>}
+      {awards.map(t => <div key={t.id} className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+        <p className="break-words font-semibold">{t.goalSize} · {t.note}</p>
+        <p>{new Date(t.createdAt).toLocaleDateString("ja-JP")}　+{t.expDelta} EXP / +{t.coinDelta} Coin</p>
+      </div>)}
+    </details>
     <Link href="/records/weekly" className="flex justify-between rounded-xl bg-indigo-50 p-4 font-semibold text-indigo-800">週間レポート・振り返り <ChevronRight /></Link>
     <Link href="/coach" className="block text-sm font-semibold text-indigo-700">次の一歩をパートナーに相談する →</Link>
     <section className={card}>
@@ -123,7 +133,7 @@ export default function RecordsPage() {
         {!!current.rewards.length && <details key={current.date} className="rounded-xl bg-slate-50 p-3 text-sm">
           <summary className="cursor-pointer font-semibold">報酬の内訳（取消を含む）</summary>
           {current.rewards.map(r => <div key={r.id} className="mt-3 flex flex-wrap justify-between gap-1">
-            <span className="min-w-0 break-words">{r.sourceType === "adjustment" && "調整 · "}{r.note}</span>
+            <span className="min-w-0 break-words">{r.sourceType === "goal_complete" && "🏆 目標達成 · "}{r.sourceType === "adjustment" && "調整 · "}{r.note}</span>
             <span>{signed(r.expDelta)} EXP {r.coinDelta !== undefined && ` · ${signed(r.coinDelta)} Coin`}</span>
           </div>)}
         </details>}

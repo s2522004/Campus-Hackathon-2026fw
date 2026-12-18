@@ -15,6 +15,8 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { GoalFollowUp } from "@/components/goals/GoalFollowUp";
+import { FinalReward } from "@/components/goals/FinalReward";
 import { PlanReview } from "@/components/goals/PlanReview";
 import { GoalFields } from "@/components/goals/GoalFields";
 import { MilestoneList } from "@/components/goals/MilestoneList";
@@ -244,12 +246,7 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {goal.status !== "archived" && goal.status !== "paused" && (
-                <button onClick={() => {
-                  if (isCompleted || window.confirm(`この目標の達成条件を満たしましたか？\n${goal.criterion || goal.title}`))
-                    updateGoal(goal.id, { status: isCompleted ? "active" : "completed" });
-                }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">
-                  {isCompleted ? "目標を再開する" : "目標を達成済みにする"}
-                </button>
+                <FinalReward key={goal.id} goal={goal} />
               )}
               {(active || goal.status === "paused") && (
                 <button className="rounded-xl border px-3 py-2 text-sm" onClick={() =>
@@ -257,14 +254,14 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
                   {active ? "一時停止" : "再開する"}
                 </button>
               )}
-              <button className="rounded-xl border px-3 py-2 text-sm" onClick={() => {
+              {!isCompleted && <button className="rounded-xl border px-3 py-2 text-sm" onClick={() => {
                 if (goal.status === "archived") {
                   updateGoal(goal.id, { status: goal.archivedFrom ?? "active", archivedFrom: undefined });
                 } else {
                   updateGoal(goal.id, { status: "archived", archivedFrom: goal.status });
                   router.push("/goals");
                 }
-              }}>{goal.status === "archived" ? "アーカイブから戻す" : "アーカイブ"}</button>
+              }}>{goal.status === "archived" ? "アーカイブから戻す" : "アーカイブ"}</button>}
               <p className="w-full text-xs text-slate-500">
                 {active ? "達成・停止・アーカイブ後も記録とEXPは残ります。" : "進行中に戻すとタスクを編集・記録できます。"}
               </p>
@@ -273,6 +270,7 @@ export function GoalDetailPage({ provider }: { provider: "gemini" | "openai" | n
         )}
       </section>
 
+      {!isEditingGoal && <GoalFollowUp key={goal.id + goal.status} goal={goal} />}
       {active && !isEditingGoal && <PlanReview key={goal.id} goalId={goal.id} provider={provider} />}
 
       <MilestoneList key={goal.id + goal.status} items={milestones} goalId={goal.id} disabled={!active} />

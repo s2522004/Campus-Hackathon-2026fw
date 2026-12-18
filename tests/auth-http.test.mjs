@@ -126,6 +126,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   assert.match(await (await visit("/login",200)).text(), /Googleでログイン/);
   await visit("/", "/login");
   await visit("/goals/new", "/login");
+  await visit("/avatar/partner", "/login");
   await visit("/coach", "/login");
   await visit("/api/ai/coach",401,{message:"test"});
   await visit("/records", "/login");
@@ -166,6 +167,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   const stats = { minutes:30,difficulty:3,done:1,missed:2,goalMinutes:90,otherMinutes:60 };
   const totals = { done:1, missed:0, activeDays:1 };
   const pair = { week:totals, previous:totals };
+  await visit("/avatar/partner",200);
   await visit("/coach",200);
   const consultation = {message:"時間の使い方",externalProvider:"gemini"};
   await visit("/api/ai/coach",400,{...consultation,memo:"private"});

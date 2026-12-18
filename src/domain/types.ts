@@ -49,6 +49,9 @@ export interface UserProfile {
 }
 
 export interface Goal {
+  previousGoalId?: string;
+  rewardSize?: import("./goals/rewards").GoalSize;
+  rewardExcluded?: boolean;
   id: string;
   userId: string;
   title: string;
@@ -98,6 +101,7 @@ export interface TaskEvaluation {
 }
 
 export interface Task {
+  origin?: { goalId: string; taskId: string };
   conditionTags?: import("./progression/conditions").ConditionAxis[];
   evaluation?: TaskEvaluation;
   proposedEvaluation?: TaskEvaluation;
@@ -140,6 +144,7 @@ export interface TaskLog {
 }
 
 export interface ExpLog {
+  goalSize?: import("./goals/rewards").GoalSize;
   coinDelta?: number;
   hundredDays?: boolean;
   evaluation?: TaskEvaluation;
@@ -148,7 +153,7 @@ export interface ExpLog {
   periodKey?: string;
   id: string;
   userId: string;
-  sourceType: "task_complete" | "bonus" | "adjustment" | "purchase";
+  sourceType: "task_complete" | "goal_complete" | "bonus" | "adjustment" | "purchase";
   sourceId: string;
   expDelta: number;
   note: string;
@@ -187,6 +192,7 @@ export interface AiTaskDraft {
 }
 
 export interface AiProposedPlan {
+  suggestedSize?: import("./goals/rewards").GoalSize;
   summary: string;
   coachingNote: string;
   milestones: AiMilestoneDraft[];

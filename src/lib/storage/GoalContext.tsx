@@ -1,5 +1,7 @@
 "use client";
 
+import { continueGoal } from "@/domain/goals/continuation";
+import { finishGoal, type GoalSize } from "@/domain/goals/rewards";
 import { partnerSchema, type Partner } from "@/domain/avatar/partner";
 import { activateFrequencies, reserveFrequency } from "@/domain/tasks/frequencyReview";
 import { updateWeeklyReport, type WeeklyReport } from "@/domain/progression/weeklyReport";
@@ -66,6 +68,8 @@ type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "dead
 import type { ChangeShopItem, ShopRequest, Shop } from "@/domain/shop";
 
 interface GoalContextValue {
+  followUp: (id: string, selection: string[] | null, day: string, done: (success: boolean) => void) => void;
+  completeGoal: (goal: Goal, size: GoalSize, done: (saved: AppDataSnapshot | null) => void) => void;
   savePartner: (value: Partner | null, callback: (success: boolean) => void) => void;
   changeShopItem?: (request: ShopRequest) => Promise<Shop>;
   snapshot: AppDataSnapshot;
@@ -294,6 +298,32 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
     else report("端末に保存できませんでした。空き容量を確認してください。");
   };
 
+  const followUp: GoalContextValue["followUp"] = (id, selection, day, done) => {
+    const now = new Date();
+    if (saving || formatLocalDate(now) !== day) return done(false);
+    const next = continueGoal(snapshot, id, selection, now, () => createId("task"));
+    if (next === snapshot) return done(false);
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      done(true);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else done(false);
+  };
+
+  const completeGoal: GoalContextValue["completeGoal"] = (goal, size, done) => {
+    const next = finishGoal(snapshot, goal, size, !onSave, new Date().toISOString());
+    if (next === snapshot || saving) return done(null);
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      done(saved);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else done(null);
+  };
+
   const updateGoal = useCallback(
     (
       goalId: string,
@@ -303,7 +333,8 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
       const next: AppDataSnapshot = {
         ...snapshot,
         goals: snapshot.goals.map((g) =>
-          g.id === goalId ? { ...g, ...patch, updatedAt: now } : g
+          g.id === goalId ? { ...g, ...patch, updatedAt: now,
+            ...(!g.rewardSize && (g.status === "completed" || g.archivedFrom === "completed") ? { rewardExcluded:true } : {}) } : g
         ),
       };
       persist(next);
@@ -544,6 +575,8 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
     approveReview,
     saveGoalPlan,
     editMilestone,
+    followUp,
+    completeGoal,
     updateGoal,
     deleteGoal,
     addTask,
