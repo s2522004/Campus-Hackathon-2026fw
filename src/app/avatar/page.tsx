@@ -9,7 +9,7 @@ import type { EvolutionStageDefinition } from "@/domain/progression/rules";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { AvatarStage25D } from "@/components/avatar/AvatarStage25D";
-import { getUsableBodyImage } from "@/lib/avatar/useBodyImageGeneration";
+import { BodyImageStatusNote, getUsableBodyImage, useAutoBodyImage } from "@/lib/avatar/useBodyImageGeneration";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarGrowthPanel } from "@/components/avatar/AvatarGrowthPanel";
 import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
@@ -40,6 +40,13 @@ export default function AvatarPage() {
   const avatarLink = useAvatarLink();
   /** 開発用：プレゼント箱の演出を試す */
   const [giftPreview, setGiftPreview] = useState(false);
+
+  // 進化した直後など、今の段階の全身画像がまだなければ自動で作る（お部屋と共通・1段階1枚）
+  const bodyStatus = useAutoBodyImage({
+    stageId: isHydrated ? progress.currentStage.id : "",
+    studio,
+    avatarConfig: snapshot.profile.avatarConfig,
+  });
 
   if (!isHydrated) {
     return <div className="flex min-h-[60vh] items-center justify-center text-sm text-slate-500">読み込み中...</div>;
@@ -82,6 +89,7 @@ export default function AvatarPage() {
               heightClassName="h-80 sm:h-[28rem]"
               celebrationTrigger={avatarCelebration}
             />
+            {stage.id === progress.currentStage.id && <BodyImageStatusNote status={bodyStatus} className="bottom-4" />}
           </div>
         </section>
 

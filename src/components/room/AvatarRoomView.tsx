@@ -7,7 +7,7 @@ import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { useTodayProgress } from "@/lib/avatar/useTodayProgress";
 import { getClutterCount } from "@/domain/room/roomItems";
 import { RoomScene } from "@/components/room/RoomScene";
-import { getDisplayBodyImage, useAutoBodyImage } from "@/lib/avatar/useBodyImageGeneration";
+import { BodyImageStatusNote, getDisplayBodyImage, useAutoBodyImage } from "@/lib/avatar/useBodyImageGeneration";
 import { useAvatarLink } from "@/lib/avatar/avatarLink";
 import { useAvatarCelebrationTrigger } from "@/lib/avatar/useAvatarReaction";
 import { clutterFromCleanliness } from "@/domain/avatar/linkedReaction";
@@ -53,13 +53,7 @@ export function AvatarRoomView({
         celebrationTrigger={celebrationTrigger ?? ownTrigger}
         heightClassName={heightClassName}
       />
-      {(auto.generating || auto.error) && (
-        <p className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-1.5rem)] text-center rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-indigo-700 shadow-sm">
-          {auto.generating
-            ? "新しい姿の全身を作っています…（10〜20秒）"
-            : "今日は全身の姿を作れませんでした。次に開いたときにまた作ります"}
-        </p>
-      )}
+      <BodyImageStatusNote status={auto} className="bottom-10" />
       <p className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-1.5rem)] text-center rounded-full bg-white/85 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-sm">
         {cleanliness !== null ? (
           clutter > 0 ? (
