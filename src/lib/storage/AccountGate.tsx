@@ -13,9 +13,34 @@ import { LogoutButton } from "@/components/auth/LogoutButton";
 import { setAvatarOwner } from "./avatarStore";
 import { GoalProvider } from "./GoalContext";
 
+import { createAvatarStream } from "@/domain/avatar/updates";
+import { AvatarSubscription, useAvatarUpdates } from "./AvatarUpdates";
+
+function AvatarEventPreview({ issue }: { issue: string }) {
+  const [version, setVersion] = useState<number>();
+  const [history, setHistory] = useState<string[]>([]);
+  useAvatarUpdates(({ growth, events }) => {
+    setVersion(growth.stateVersion);
+    if (!events.length) return;
+    const names = events.map(event => event.type).join(" · ");
+    console.info("[avatar]", names);
+    setHistory(previous => [`v${growth.stateVersion} ${names}`, ...previous].slice(0, 3));
+  });
+  return (
+    <aside className="border-b bg-slate-50 px-4 py-2 text-xs text-slate-700">
+      <strong>アバター連携（開発用）</strong>
+      <span className="ml-2">{issue || (version === undefined ? "初回同期待ち" : `同期済み v${version}`)}</span>
+      {history.length ? history.map(line => <p key={line}>{line}</p>) :
+        <p>イベント待ち · タスクを完了または取り消してください</p>}
+    </aside>
+  );
+}
+
 function Account({ id, children }: { id: string; children: ReactNode }) {
   const [coins, setCoins] = useState<number>();
   const [initial, setInitial] = useState<AppDataSnapshot>();
+  const [avatarIssue, setAvatarIssue] = useState("");
+  const [stream, setStream] = useState<ReturnType<typeof createAvatarStream>>();
   const revision = useRef(0);
   const [status, setStatus] = useState<"ready" | "saving" | "failed" | "conflict">("ready");
   const [message, setMessage] = useState("");
@@ -29,6 +54,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
       if (!active) return;
       revision.current = result.revision;
       setCoins(result.coins);
+      setStream(createAvatarStream(id, result.revision, result.snapshot, result.coins));
       setInitial(result.snapshot);
     }).catch(() => {
       if (active) setMessage("データを読み込めませんでした。再読み込みしてください。");
@@ -67,6 +93,8 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
       if (Number.isSafeInteger(result.netCoin)) setCoins(result.netCoin);
       retryRecord.current = null;
       committed(result.snapshot);
+      const issue = stream?.commit(result.revision, result.snapshot, command);
+      if (process.env.NODE_ENV === "development") setAvatarIssue(issue ?? "");
       setStatus("ready");
     } catch {
       setStatus("failed");
@@ -88,6 +116,8 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         const current: AppDataSnapshot = pending.current;
         const result = await saveAccount(current, revision.current);
         revision.current = result.revision;
+        const issue = stream?.commit(result.revision, result.snapshot);
+        if (process.env.NODE_ENV === "development") setAvatarIssue(issue ?? "");
         if (pending.current === current) {
           pending.current = null;
           if (result.snapshot.streakState) {
@@ -126,7 +156,10 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         <LogoutButton disabled={status !== "ready"} />
       </div>
       {initial && <div inert={status !== "ready"}>
-        <GoalProvider initial={initial} onSave={save} onRecord={record} saving={status !== "ready"}>{children}</GoalProvider>
+        <AvatarSubscription.Provider value={stream?.subscribe ?? null}>
+          {process.env.NODE_ENV === "development" && <AvatarEventPreview issue={avatarIssue} />}
+          <GoalProvider initial={initial} onSave={save} onRecord={record} saving={status !== "ready"}>{children}</GoalProvider>
+        </AvatarSubscription.Provider>
       </div>}
     </>
   );

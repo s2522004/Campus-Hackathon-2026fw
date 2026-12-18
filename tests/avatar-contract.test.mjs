@@ -69,3 +69,53 @@ test("初回保存の集計を信用せず、更新後は同じ版の残高・�
   assert.throws(() => avatarGrowth("other", 2, state, 100));
   assert.throws(() => avatarGrowth("u", 2, { ...state, conditionState: undefined }, 100));
 });
+
+import { createAvatarStream } from "../out/tests/domain/avatar/updates.js";
+
+test("保存後の演出は同じ版で一度だけ。再購読、取消、別端末の更新、描画失敗を分離", () => {
+  const at = "2026-12-18T10:00:00.123456+00:00";
+  const start = {
+    profile: { id: "u", totalExp: 190 }, taskLogs: [], expLogs: [],
+    goals: [{ id: "g", status: "active" }],
+    streakState: { netCoin: 100, records: [] },
+    conditionState: { conditions: initialGrowth.conditions, goalConditions: { g: 70 } },
+  };
+  const stream = createAvatarStream("u", 2, start, 100);
+  const received = [];
+  stream.subscribe(() => { throw Error("renderer"); });
+  const stop = stream.subscribe(v => received.push(v));
+  const command = { taskId: "t", key: "once", operationId: "a", action: "complete" };
+  const entry = { sourceType: "task_complete", operationId: "a", sourceId: "t", periodKey: "once",
+    createdAt: at, expDelta: 20, coinDelta: 2 };
+  const done = { ...start, profile: { id: "u", totalExp: 240 },
+    taskLogs: [{ taskId: "t", periodKey: "once", id: "log", completedAt: at }],
+    conditionState: { ...start.conditionState, goalConditions: { g: 80 } },
+    expLogs: [{ sourceType: "bonus", sourceId: '["user", "all", "day", 100]', hundredDays: true,
+      createdAt: at, expDelta: 30, coinDelta: 3 }, entry] };
+  stream.commit(3, done, command);
+  stream.commit(3, done, command);
+  assert.equal(received.length, 2);
+  const result = createAvatarReceiver("u", 2)(received[1]);
+  assert.deepEqual(result.events.map(e => e.type),
+    ["TASK_COMPLETED","LEVEL_UP","STREAK_ACHIEVED","CONDITION_CHANGED"]);
+  assert.equal(result.events[2].animationId, "streak_100");
+  const undo = { ...start, expLogs: [{ ...entry, operationId: "b", sourceType: "adjustment",
+    expDelta: -20 }, ...done.expLogs] };
+  stream.commit(4, undo, { ...command, action: "undo", operationId: "b", logId: "log" });
+  assert.deepEqual(received[2].events.map(e => e.type), ["STATE_RESTORED","CONDITION_CHANGED"]);
+  assert.equal(received[2].occurrence.status, "pending");
+  const goal = { ...undo, goals: [{ id: "g", status: "completed" }] };
+  stream.commit(5, goal);
+  assert.equal(received[3].events[0].animationId, "goal_evolution");
+  stream.commit(6, goal);
+  assert.deepEqual(received[4].events, []);
+  stream.commit(7, { ...goal, profile: { id: "other" } });
+  stream.commit(8, done, command);
+  assert.deepEqual(received[5].events, []);
+  stop();
+  stream.commit(9, undo);
+  assert.equal(received.length, 6);
+  stream.subscribe(v => received.push(v));
+  assert.equal(received[6].growth.stateVersion, 9);
+  assert.deepEqual(received[6].events, []);
+});

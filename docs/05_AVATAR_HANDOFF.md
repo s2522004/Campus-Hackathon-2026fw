@@ -356,3 +356,32 @@ export async function loadAvatarGrowth() {
 - `npm test` で8件成功。AV-01/03/04 は契約と純粋関数の範囲のみ。3D 実機、実ユーザー、実 DB の報酬確定と再同期は未確認です。
 - 現状のクラウド保存は account_state の JSON。P0 では SQL・認証設定を変更していません。
 - レビュー対象は契約名・版・1応答1版の扱い・エラー形式・モーション ID・装備スロット・描画側のモデルと座標です。決定前に既存の画像生成や達成率による進化を置き換えません。
+
+<a id="avatar-updates"></a>
+
+### P3-E② 保存後の演出イベント（実装済み）
+
+ログイン後の AccountGate 内にあるクライアントコンポーネントで購読します。上記の occurrences API は設計案です。現行のタスク記録と目標保存の成功応答を使い、追加の書き込みやポーリングは行いません。
+
+```tsx
+"use client";
+import { useAvatarUpdates } from "@/lib/storage/AvatarUpdates";
+import type { AvatarEvent, AvatarGrowthData } from "@/types/avatar-contract";
+
+export function AvatarBridge({ sync, enqueue }: {
+  sync: (growth: AvatarGrowthData) => void;
+  enqueue: (event: AvatarEvent) => void;
+}) {
+  useAvatarUpdates(({ growth, events }) => {
+    sync(growth);
+    for (const event of events) enqueue(event);
+  });
+  return null;
+}
+```
+
+- 同一画面内で演出キューごとに1か所に配置します。初回・再購読時は最新状態だけを受け取ります。アカウント切替時にはキューを破棄します。別端末の変更はリアルタイム配信されません。ローカルデモではモックを使います。
+- タスクの完了・取消は occurrence 付きの CompletionResponse です。ID は達成ログのIDで、取消時は元のIDを使います。再達成は新しいIDです。通常保存・初期同期には occurrence がありません。growth をそのまま反映し、報酬を再加算しないでください。
+- TASK_COMPLETED は達成、STATE_RESTORED は取消、LEVEL_UP はレベル上昇時です。GOAL_COMPLETED は進行中・停止中から最終目標を達成したときだけです。レベル上昇では進化させません。
+- STREAK_ACHIEVED は新規の正の連続報酬ごとに通知し、DBの初回100日フラグがあるときだけ streak_100 を指定します。CONDITION_CHANGED は全体・各軸・目標別スコアの差分で通知します。1回の保存で複数のイベントが届く場合があります。
+- src/domain/avatar/updates.ts で保存版と応答を照合します。古い版・同一版は無視し、版が飛んだ場合は状態だけを同期します。eventId はユーザー内で保存版と連番の組です。演出データの検証失敗時は状態のみ反映します。未ロード時は resolveAnimation で代替し、非同期再生エラーは描画側で処理してください。

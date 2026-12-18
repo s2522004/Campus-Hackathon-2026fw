@@ -45,12 +45,18 @@ from checks order by step;
 - 1〜4がそろって5だけ未確認なら [P3-Dの事前確認](docs/P3D_DATABASE_REVIEW.md) へ。P1からP3-Dまでの各ファイルは `supabase/migrations/` にあります。
 - `supabase/schema.sql`、`supabase/avatar.sql`、`supabase/drafts/` は現行の適用手順に含めません。`tests/*.sql` は使い捨てのローカルDB専用です。共有Supabaseで実行しないでください。
 
+## 2026-12-18 更新 · P3-E② アバター演出イベント
+
+- P3-E①の実環境での取得成功を利用者が確認しました。保存成功後の成長状態と6種類のイベントを React の `useAvatarUpdates` で受け取れます。[接続コードと仕様](docs/05_AVATAR_HANDOFF.md#avatar-updates) を追加しました。追加SQL・環境変数は不要です。
+- 開発環境でログイン後、画面上部の「アバター連携（開発用）」で同期状態・直近3回のイベント・検証エラーを確認できます。履歴は再読み込みで消えます。Console の `[avatar]` ログはイベント発生時だけ表示されます。タスク完了で `TASK_COMPLETED`、当日の取消で `STATE_RESTORED`、目標達成で `GOAL_COMPLETED` が各操作で1回表示され、再読み込み時に再生されないことを確認します。ログにはイベント名だけを出します。
+- 重複・順序逆転・再購読・取消・演出処理の例外を含むテストを追加しました。3Dモーションの再生はアバター担当側で接続します。
+
 ## 2026-12-18 更新 · P3-E① アバター用の成長データ取得
 
 - ログイン本人の最新保存状態を返す `GET /api/growth` と、契約への変換・認証のテストを追加しました。P3-D適用済みの環境では追加SQL・環境変数は不要です。
 - 初期設定後、ログインしたブラウザで [成長データ](http://localhost:3000/api/growth) を開き、タスク完了・取消の保存後に再読み込みしてホームと比較できます。ユーザーIDを含むため、結果の共有時は伏せてください。
 - API認証エラーを原因別に表示するよう変更しました。ログイン済みのホームと同じタブでURLの末尾を `/api/growth` に変更してください。`SESSION_REQUIRED` は同じブラウザ・ホストで再ログイン、`ONBOARDING_REQUIRED` は初期設定を完了してください。`AUTH_CONFIG` は接続設定、`ACCOUNT_UNAVAILABLE` は通信・アカウント初期化の確認が必要です。
-- [接続例・初期値・エラー対応](docs/05_AVATAR_HANDOFF.md#growth-api)。演出イベントの実データ連携は次の工程です。
+- [接続例・初期値・エラー対応](docs/05_AVATAR_HANDOFF.md#growth-api)。演出イベントは上記のP3-E②を参照してください。
 
 ## 2026-12-18 更新 · P3-D コンディション（F05）
 
