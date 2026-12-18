@@ -119,3 +119,23 @@ test("保存後の演出は同じ版で一度だけ。再購読、取消、別�
   assert.equal(received[6].growth.stateVersion, 9);
   assert.deepEqual(received[6].events, []);
 });
+
+import { createDemoStream, demoScenes } from "../out/tests/lib/mock/avatarDemoStream.js";
+
+test("アバター専用デモは全例を配信し、再購読では状態だけを同期する", () => {
+  const stream = createDemoStream();
+  const received = [];
+  const stop = stream.subscribe(value => received.push(value));
+  assert.deepEqual(received[0].events, []);
+  for (const name of Object.keys(demoScenes)) {
+    stream.play(name);
+    assert.equal(received.at(-1), demoScenes[name]);
+  }
+  stop();
+  const size = received.length;
+  stream.play("level");
+  assert.equal(received.length, size);
+  stream.subscribe(value => received.push(value));
+  assert.equal(received.at(-1).growth.level, 2);
+  assert.deepEqual(received.at(-1).events, []);
+});

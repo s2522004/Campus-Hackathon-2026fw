@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { getSupabaseClient, localDemo } from "@/lib/supabase/client";
 import { loadAccount, saveAccount } from "@/lib/supabase/account";
 import type { AppDataSnapshot, TaskRecordCommand } from "@/domain/types";
@@ -8,13 +8,19 @@ import { acceptsUser } from "@/lib/supabase/authPolicy";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { EvolutionCelebrationHost } from "@/components/avatar/EvolutionCelebrationHost";
 import { CelebrationSoundHost } from "@/components/avatar/CelebrationSoundHost";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { setAvatarOwner } from "./avatarStore";
 import { GoalProvider } from "./GoalContext";
 
+import { AvatarDemo } from "../mock/AvatarDemo";
 import { createAvatarStream } from "@/domain/avatar/updates";
 import { AvatarSubscription, useAvatarUpdates } from "./AvatarUpdates";
+
+function AvatarDebug({ issue }: { issue: string }) {
+  const params = useSearchParams();
+  return params.get("avatarDebug") === "1" ? <AvatarEventPreview issue={issue} /> : null;
+}
 
 function AvatarEventPreview({ issue }: { issue: string }) {
   const [version, setVersion] = useState<number>();
@@ -157,7 +163,9 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
       </div>
       {initial && <div inert={status !== "ready"}>
         <AvatarSubscription.Provider value={stream?.subscribe ?? null}>
-          {process.env.NODE_ENV === "development" && <AvatarEventPreview issue={avatarIssue} />}
+          {process.env.NODE_ENV === "development" && (
+            <Suspense fallback={null}><AvatarDebug issue={avatarIssue} /></Suspense>
+          )}
           <GoalProvider initial={initial} onSave={save} onRecord={record} saving={status !== "ready"}>{children}</GoalProvider>
         </AvatarSubscription.Provider>
       </div>}
@@ -199,5 +207,8 @@ export function AccountGate({ children }: { children: ReactNode }) {
       <CelebrationSoundHost />
     </>
   );
+  if (localDemo && process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AVATAR_DEMO === "1") {
+    return <AvatarDemo><GoalProvider>{shell}</GoalProvider></AvatarDemo>;
+  }
   return localDemo ? <GoalProvider>{shell}</GoalProvider> : <SignedIn>{shell}</SignedIn>;
 }
