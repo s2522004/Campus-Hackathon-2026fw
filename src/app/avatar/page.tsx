@@ -9,6 +9,7 @@ import type { EvolutionStageDefinition } from "@/domain/progression/rules";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { AvatarStage25D } from "@/components/avatar/AvatarStage25D";
+import { useAvatarFatigue } from "@/lib/avatar/useAvatarFatigue";
 import { BodyImageStatusNote, getUsableBodyImage, useAutoBodyImage } from "@/lib/avatar/useBodyImageGeneration";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarGrowthPanel } from "@/components/avatar/AvatarGrowthPanel";
@@ -48,6 +49,9 @@ export default function AvatarPage() {
     avatarConfig: snapshot.profile.avatarConfig,
   });
 
+  // 予定を詰め込みすぎているときは疲れた様子にする
+  const fatigue = useAvatarFatigue();
+
   if (!isHydrated) {
     return <div className="flex min-h-[60vh] items-center justify-center text-sm text-slate-500">読み込み中...</div>;
   }
@@ -83,6 +87,7 @@ export default function AvatarPage() {
             </div>
             <AvatarCompanion placement="above" />
             <AvatarStage25D
+              tired={fatigue.tired}
               imageUrl={stageBodyImage?.dataUrl ?? stageImageUrl}
               fullBody={Boolean(stageBodyImage)}
               stage={stage}

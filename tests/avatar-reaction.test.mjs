@@ -42,3 +42,33 @@ test("部屋の綺麗さから散らかりの数を決める（仕様書の4段�
   assert.equal(clutterFromCleanliness(25), 5);
   assert.equal(clutterFromCleanliness(0), 5);
 });
+
+// アバター側：予定を詰め込みすぎたときの「疲れ」（src/domain/avatar/fatigue.ts）
+const { getAvatarFatigue, getTiredCheers, AVATAR_FATIGUE_RULES } = await import("../out/tests/domain/avatar/fatigue.js");
+
+test("7日間の予定が1日平均120分以上、または8件以上なら疲れる", () => {
+  assert.equal(AVATAR_FATIGUE_RULES.days, 7);
+  assert.equal(getAvatarFatigue({ minutes: 0, slots: 0 }).tired, false);
+  // 時間：1日119分は元気、120分で疲れる
+  assert.equal(getAvatarFatigue({ minutes: 119 * 7, slots: 7 }).tired, false);
+  const byMinutes = getAvatarFatigue({ minutes: 120 * 7, slots: 7 });
+  assert.deepEqual([byMinutes.tired, byMinutes.reason, byMinutes.dailyMinutes], [true, "minutes", 120]);
+  // 件数：時間未設定でも件数で疲れる（1日7.9件は元気、8件で疲れる）
+  assert.equal(getAvatarFatigue({ minutes: 0, slots: 55 }).tired, false);
+  const byTasks = getAvatarFatigue({ minutes: 0, slots: 56 });
+  assert.deepEqual([byTasks.tired, byTasks.reason, byTasks.dailyTasks], [true, "tasks", 8]);
+  // おかしな値でも疲れない（落ちない）
+  assert.equal(getAvatarFatigue({ minutes: Number.NaN, slots: -5 }).tired, false);
+});
+
+test("疲れたときのひとことは、理由に合った量を伝えて相談をすすめる", () => {
+  const [first, , last] = getTiredCheers(getAvatarFatigue({ minutes: 150 * 7, slots: 10 }));
+  assert.match(first, /1日あたり約150分/);
+  assert.match(getTiredCheers(getAvatarFatigue({ minutes: 0, slots: 63 }))[0], /1日あたり約9件/);
+  assert.match(last, /相談/);
+});
+
+test("基準を超えていないのに疲れた様子を出すとき（開発用の確認）は、量を言わない", () => {
+  const forced = { ...getAvatarFatigue({ minutes: 0, slots: 2 }), tired: true, reason: "minutes" };
+  assert.doesNotMatch(getTiredCheers(forced)[0], /1日あたり/);
+});

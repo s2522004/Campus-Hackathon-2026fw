@@ -5,6 +5,6 @@
     "incremental": false, "rootDir": "../src", "outDir": "../out/tests"
   },
 
-  "include": ["../src/domain/progression/records.ts", "../src/lib/ai/planner.ts", "../src/domain/avatar/updates.ts", "../src/domain/progression/streak.ts", "../src/domain/progression/achievement.ts", "../src/domain/goals/management.ts", "../src/lib/storage/approvePlan.ts", "../src/domain/progression/rules.ts", "../src/lib/mock/avatarDemoStream.ts", "../src/lib/supabase/authPolicy.ts"]
+  "include": ["../src/domain/progression/records.ts", "../src/lib/ai/planner.ts", "../src/domain/avatar/updates.ts", "../src/domain/progression/streak.ts", "../src/domain/progression/achievement.ts", "../src/domain/goals/management.ts", "../src/lib/storage/approvePlan.ts", "../src/domain/progression/rules.ts", "../src/lib/mock/avatarDemoStream.ts", "../src/lib/supabase/authPolicy.ts", "../src/domain/avatar/linkedReaction.ts", "../src/lib/ai/avatarImage/rateLimit.ts", "../src/domain/avatar/fatigue.ts"]
   
 }

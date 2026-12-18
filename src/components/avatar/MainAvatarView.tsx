@@ -7,6 +7,7 @@ import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { AvatarCanvas } from "@/components/avatar/AvatarCanvas";
 import { AvatarStage25D } from "@/components/avatar/AvatarStage25D";
+import { useAvatarFatigue } from "@/lib/avatar/useAvatarFatigue";
 import { BodyImageStatusNote, getUsableBodyImage, useAutoBodyImage } from "@/lib/avatar/useBodyImageGeneration";
 
 interface MainAvatarViewProps {
@@ -36,10 +37,14 @@ export function MainAvatarView({ avatarConfig, stage, celebrationTrigger, height
     avatarConfig,
   });
 
+  // 予定を詰め込みすぎているときは疲れた様子にする
+  const fatigue = useAvatarFatigue();
+
   if (image) {
     return (
       <div className="relative">
         <AvatarStage25D
+          tired={fatigue.tired}
           imageUrl={body?.dataUrl ?? image.dataUrl}
           fullBody={Boolean(body)}
           stage={stage}

@@ -1,12 +1,16 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { MessageCircleHeart } from "lucide-react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { isTaskCompletedInCurrentPeriod, isTaskForToday } from "@/domain/tasks/schedule";
 import { countStreakDays, getIdleCheers, getReactionCheer, type CheerContext } from "@/domain/avatar/cheer";
 import { getLinkedCheer } from "@/domain/avatar/linkedReaction";
 import { useAvatarLink } from "@/lib/avatar/avatarLink";
 import { useAvatarReactionSource } from "@/lib/avatar/useAvatarReaction";
+import { useAvatarFatigue } from "@/lib/avatar/useAvatarFatigue";
+import { getTiredCheers } from "@/domain/avatar/fatigue";
 
 /** 達成直後のひとことを出しておく時間 */
 const REACTION_MS = 6000;
@@ -20,6 +24,7 @@ const REACTION_MS = 6000;
  *  - ふだん：今の状況に合ったひとこと（吹き出しをタップすると次のひとことへ）
  *  - タスク完了・レベルアップ・進化の直後：それに反応したひとことを数秒出す
  *    （アバター連携で届いたイベントにも反応する。どちらに反応するかは useAvatarReactionSource）
+ *  - 予定を詰め込みすぎているとき：疲れたひとことに変わり、横に「相談する」への案内を出す
  */
 export function AvatarCompanion({
   className = "left-3 top-24",
@@ -28,6 +33,7 @@ export function AvatarCompanion({
   const { snapshot, evolution } = useGoalStore();
   const { growth } = useAvatarLink();
   const { local, linked } = useAvatarReactionSource();
+  const fatigue = useAvatarFatigue();
   const [idleIndex, setIdleIndex] = useState(0);
   // この画面を開く前のお祝いには反応しない
   const [initialIds] = useState(() => [local?.id ?? null, linked?.id ?? null]);
@@ -68,7 +74,8 @@ export function AvatarCompanion({
     return () => window.clearTimeout(timer);
   }, [activeId]);
 
-  const idleCheers = getIdleCheers(ctx);
+  const idleCheers = fatigue.tired ? getTiredCheers(fatigue) : getIdleCheers(ctx);
+  const showConsult = fatigue.tired && !active;
   const text = active ? active.text : idleCheers[idleIndex % idleCheers.length];
 
   const bubble = (
@@ -90,13 +97,30 @@ export function AvatarCompanion({
     </button>
   );
 
+  // 疲れているときだけ出す、相談チャットへの案内
+  const consult = showConsult ? (
+    <Link
+      href="/coach"
+      className="z-10 inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 shadow-sm hover:bg-indigo-50"
+    >
+      <MessageCircleHeart className="h-3.5 w-3.5" />
+      相談する
+    </Link>
+  ) : null;
+
   return (
     <>
       {placement === "above" ? (
         // 2行分の高さを取っておき、ひとことが変わってもアバターが上下に動かないようにする
-        <div className="flex min-h-[3.75rem] items-end">{bubble}</div>
+        <div className="flex min-h-[3.75rem] flex-wrap items-end gap-1.5">
+          {bubble}
+          {consult}
+        </div>
       ) : (
-        bubble
+        <>
+          {bubble}
+          {consult && <div className={`absolute ${className} mt-16`}>{consult}</div>}
+        </>
       )}
       {active && active.exp > 0 && <FloatingExp key={active.id} amount={active.exp} />}
     </>
