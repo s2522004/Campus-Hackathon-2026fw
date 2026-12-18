@@ -432,3 +432,73 @@ test("F05 初期タグとコンディション4段階の境界", () => {
   assert.deepEqual([0,29,30,59,60,79,80,100].map(n => conditionBand(n).id),
     ["needs_recovery","needs_recovery","low","low","normal","normal","good","good"]);
 });
+
+import { growthRecords, moveDate } from "../out/tests/domain/progression/records.js";
+
+test("成長記録の7日・30日境界、年越し、閏日と未記録の区別", () => {
+  const state = createAvatarDemoSnapshot();
+  const userId = state.profile.id;
+  state.taskLogs = ["2026-12-25","2026-12-26","2027-01-01","2027-01-02"].map(day => ({
+    taskId:"t", userId, completedAt:day + "T12:00:00", periodKey:day,
+  }));
+  const week = growthRecords(state,"2027-01-01",7);
+  assert.equal(week.days[0].date,"2026-12-26");
+  assert.equal(week.done,2);
+  assert.equal(week.activeDays,2);
+  assert.equal(growthRecords(state,"2027-01-01",30).done,3);
+  assert.equal(moveDate("2028-03-01",-1),"2028-02-29");
+  assert.equal(growthRecords(state,"2026-12-24",7).rate,null);
+});
+
+test("成長記録は取消・再達成・ボーナスの純増を表示し、休息と重複を除外", () => {
+  const state = createAvatarDemoSnapshot();
+  const userId = state.profile.id;
+  const day = "2026-12-18";
+  const at = "2026-12-17T15:00:00Z"; // Japan midnight
+  state.tasks = [{ id:"t", userId, goalId:"g", exceptions:[{key:"rest", day,reason:"rest"}] }];
+  const log = { userId, taskId:"t",periodKey:day,completedAt:at };
+  state.taskLogs = [log,log,{ ...log,userId:"other",periodKey:"other" }];
+  state.missed = [day,"rest","missed","missed"].map(key => ({taskId:"t",day,key}));
+  state.expLogs = [[60,6],[-60,-6],[60,6],[30,10]].map(([expDelta,coinDelta]) =>
+    ({userId,expDelta,coinDelta,createdAt:at}));
+  state.expLogs.push({userId:"other",expDelta:100,coinDelta:50,createdAt:at});
+  const report = growthRecords(state,day,7);
+  assert.equal(report.days.at(-1).done.length,1);
+  assert.equal(report.missed,1);
+  assert.equal(report.goalCounts.get("g"),1);
+  assert.equal(report.rate,50);
+  assert.equal(report.exp,90);
+  assert.equal(report.coins,16);
+  state.taskLogs = [];
+  state.missed = [];
+  state.expLogs = state.expLogs.slice(0,2);
+  const undone = growthRecords(state,day,7);
+  assert.equal(undone.done,0);
+  assert.equal(undone.exp,0);
+  assert.equal(undone.coins,0);
+  assert.equal(undone.hasCoins,true);
+  assert.equal(growthRecords(state,"2026-12-17",7).hasCoins,false);
+});
+
+import { previousMonday, weekPair, localReport, updateWeeklyReport } from "../out/tests/domain/progression/weeklyReport.js";
+
+test("週間レポートは前週月曜から日曜までを比較し週別に保存・更新・削除", () => {
+  const today = "2027-01-04";
+  const start = previousMonday(today);
+  assert.equal(start,"2026-12-28");
+  assert.equal(previousMonday("2027-01-10"),start);
+  const state = createAvatarDemoSnapshot();
+  state.taskLogs = ["2026-12-27",start,"2027-01-03",today].map(day =>
+    ({userId:state.profile.id,taskId:"t",periodKey:day,completedAt:day+"T12:00:00+09:00"}));
+  state.missed = [{taskId:"t",key:"m",day:start}];
+  const pair = weekPair(state,start);
+  assert.deepEqual(pair,{week:{done:2,missed:1,activeDays:2},previous:{done:1,missed:0,activeDays:1}});
+  const value = {...pair,start,text:localReport(pair),source:"local-fallback",memo:"記録"};
+  for (const date of [today,"2026-12-29"]) assert.equal(updateWeeklyReport(state,date,today,{...value,start:date}),state);
+  const saved = updateWeeklyReport(state,start,today,value);
+  const edited = updateWeeklyReport(saved,start,today,{...value,memo:"更新"});
+  assert.equal(saved.weeklyReports[start].memo,"記録");
+  assert.equal(edited.weeklyReports[start].memo,"更新");
+  assert.equal(edited.taskLogs,state.taskLogs);
+  assert.deepEqual(updateWeeklyReport(edited,start,today,null).weeklyReports,{});
+});

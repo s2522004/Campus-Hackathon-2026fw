@@ -354,3 +354,22 @@ test("曜日の範囲外・古い提案を拒否。単一曜日・間隔・月�
   const prompt = JSON.parse(calls.at(-1).init.body).contents[0].parts[0].text;
   assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)),stats);
 });
+
+import { generateWeeklyReport } from "../out/tests/lib/ai/planner.js";
+
+test("週間レポートは本人の選択時だけ2週の集計を送信", async () => {
+  process.env.GOAL_AI_PROVIDER = "gemini";
+  process.env.GEMINI_MODEL = "test-model";
+  const pair = {week:{done:3,missed:1,activeDays:2},previous:{done:0,missed:0,activeDays:0}};
+  const before = calls.length;
+  await generateWeeklyReport(pair);
+  await generateWeeklyReport({...pair,week:pair.previous,externalProvider:"gemini"});
+  assert.equal(calls.length,before);
+  reply = () => Response.json({candidates:[{content:{parts:[{text:JSON.stringify({reflection:"続きました。",nextStep:"また明日。"})}]}}]});
+  const request = {...pair,externalProvider:"gemini",memo:"private"};
+  assert.equal((await generateWeeklyReport(request)).source,"gemini");
+  const prompt = JSON.parse(calls.at(-1).init.body).contents[0].parts[0].text;
+  assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)),pair);
+  reply = () => Response.json({});
+  assert.equal((await generateWeeklyReport(request)).source,"local-fallback");
+});

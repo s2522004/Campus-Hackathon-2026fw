@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PlusCircle, Sparkles, Home, UserRound, Volume2, VolumeX } from "lucide-react";
+import { ChartColumn, PlusCircle, Sparkles, Home, UserRound, Volume2, VolumeX } from "lucide-react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { setSoundEnabled, useSoundEnabled } from "@/lib/sound/sfx";
 
@@ -19,7 +19,7 @@ export function AppHeader() {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
             <Sparkles className="h-5 w-5" />
           </div>
-          <div className="max-[359px]:hidden">
+          <div className="max-[449px]:hidden">
             <span className="whitespace-nowrap text-sm font-bold tracking-tight text-slate-900 sm:text-base">
               Goal Evolution
             </span>
@@ -31,7 +31,7 @@ export function AppHeader() {
 
         <nav className="flex items-center gap-1 sm:gap-3">
           {isHydrated && (
-            <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 md:flex">
+            <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 lg:flex">
               <span className="text-indigo-600">Lv.{progress.level}</span>
               <span className="text-slate-300">|</span>
               <span>{progress.currentStage.name}</span>
@@ -39,7 +39,7 @@ export function AppHeader() {
           )}
 
           <Link
-            href="/"
+            href="/" aria-label="ホーム"
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3 ${
               pathname === "/"
                 ? "bg-slate-100 text-slate-900"
@@ -50,8 +50,17 @@ export function AppHeader() {
             <span className="hidden sm:inline">ホーム</span>
           </Link>
 
+          <Link href="/records" aria-label="成長記録" title="成長記録"
+            aria-current={pathname === "/records" ? "page" : undefined}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium sm:px-3 ${
+              pathname === "/records" ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50"
+            }`}>
+            <ChartColumn className="h-4 w-4" />
+            <span className="hidden sm:inline">成長記録</span>
+          </Link>
+
           <Link
-            href="/avatar"
+            href="/avatar" aria-label="アバター"
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3 ${
               pathname.startsWith("/avatar")
                 ? "bg-slate-100 text-slate-900"

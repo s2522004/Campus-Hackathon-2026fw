@@ -126,6 +126,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   assert.match(await (await visit("/login",200)).text(), /Googleでログイン/);
   await visit("/", "/login");
   await visit("/goals/new", "/login");
+  await visit("/records", "/login");
   await visit("/habits", "/login");
   await visit("/api/avatar/generate", 401);
   assert.equal((await (await visit("/api/growth",401)).json()).code, "SESSION_REQUIRED");
@@ -147,6 +148,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/","/onboarding");
   await visit("/habits","/onboarding");
   await visit("/api/ai/plan",403);
+  await visit("/api/ai/weekly-report",403);
   await visit("/api/ai/review",403);
   await visit("/api/ai/review/frequency",403);
   assert.equal((await (await visit("/api/growth",403)).json()).code, "ONBOARDING_REQUIRED");
@@ -155,9 +157,14 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/",200);
   await visit("/",200);
   await visit("/habits",200);
+  await visit("/records",200);
   const wizard = await visit("/goals/new",200);
   assert.doesNotMatch(await wizard.text(), /mock-key|GEMINI_API_KEY|OPENAI_API_KEY/);
   const stats = { minutes:30,difficulty:3,done:1,missed:2,goalMinutes:90,otherMinutes:60 };
+  const totals = { done:1, missed:0, activeDays:1 };
+  const pair = { week:totals, previous:totals };
+  await visit("/api/ai/weekly-report",200,pair);
+  await visit("/api/ai/weekly-report",400,{...pair,memo:"private"});
   const review = await (await visit("/api/ai/review",200,stats)).json();
   assert.equal(review.suggestion.minutes,15);
   const frequency = { done:1,missed:2,pattern:{ type:"weekly",count:3 } };

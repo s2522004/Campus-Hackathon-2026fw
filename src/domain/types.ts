@@ -196,6 +196,7 @@ export interface AiProposedPlan {
 
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
+  weeklyReports?: Record<string, import("./progression/weeklyReport").WeeklyReport>;
   conditionState?: import("./progression/conditions").ConditionState;
   streakState?: import("./progression/streak").StreakState;
   checkedThrough?: string;

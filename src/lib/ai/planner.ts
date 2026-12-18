@@ -1,3 +1,4 @@
+import { localReport, weeklyText, type WeeklyInput } from "../../domain/progression/weeklyReport";
 import { frequencyOutput, localFrequency, type FrequencyInput } from "../../domain/tasks/frequencyReview";
 import { localReview, reviewOutput, type ReviewInput } from "../../domain/tasks/review";
 import { geminiPlan } from "./geminiPlan";
@@ -494,6 +495,29 @@ JSON {"removeDay":曜日番号またはnull,"reason":"集計に基づく日本�
     const parsed = frequencyOutput(input).safeParse(parseJsonFromLlmText(result.text));
     if (!parsed.success || unsafeGoalText(parsed.data.reason)) throw new GenerationFailure("提案を確認できませんでした。");
     return { source: result.provider, suggestion: parsed.data };
+  } catch (error) {
+    return { ...local, fallbackReason: fallbackReason(error) };
+  }
+}
+
+export async function generateWeeklyReport(input: WeeklyInput) {
+  const { week, previous, externalProvider } = input;
+  const local = { text: localReport(input), source: "local-fallback" };
+  if (!externalProvider || week.done + week.missed === 0) return local;
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+月曜から日曜の対象週weekと直前週previousの集計です。doneは達成数、missedは確定した未達成数、
+activeDaysは達成した日数です。休息・スキップは除外済み。記録のない週とは比較しないでください。
+達成を認め、責めずに短く振り返り、次に試せる小さな工夫を一つ提案してください。
+具体的なタスク、原因や体調は推測せず、数値は画面で表示するため本文に書かないでください。
+日本語で各300文字以内、JSON {"reflection":"振り返り","nextStep":"次の一歩"} のみ返してください。`,
+    { week, previous });
+    if (!result) return local;
+    const parsed = weeklyText.safeParse(parseJsonFromLlmText(result.text));
+    if (!parsed.success || unsafeGoalText(JSON.stringify(parsed.data))) {
+      throw new GenerationFailure("週間レポートの形式または安全確認に問題がありました。");
+    }
+    return { text: parsed.data, source: result.provider };
   } catch (error) {
     return { ...local, fallbackReason: fallbackReason(error) };
   }

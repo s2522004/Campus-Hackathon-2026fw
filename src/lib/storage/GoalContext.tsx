@@ -1,6 +1,7 @@
 "use client";
 
 import { activateFrequencies, reserveFrequency } from "@/domain/tasks/frequencyReview";
+import { updateWeeklyReport, type WeeklyReport } from "@/domain/progression/weeklyReport";
 import { applyReview, type Suggestion } from "@/domain/tasks/review";
 import { approvePlan, type GoalPlan } from "./approvePlan";
 import { evaluatedFields, defaultEvaluation } from "@/domain/progression/evaluation";
@@ -77,6 +78,7 @@ interface GoalContextValue {
     displayName?: string;
     avatarConfig?: AvatarConfig;
   }) => void;
+  saveReport: (start: string, value: WeeklyReport | null, callback: (success: boolean) => void) => void;
   changeFrequency: (original: AppDataSnapshot, taskId: string, day: string, choice: number | null | "cancel",
     report: (message: string) => void) => void;
   approveReview: (original: AppDataSnapshot, taskId: string, day: string, suggestion: Suggestion,
@@ -231,6 +233,18 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     },
     [onSave, snapshot]
   );
+
+  const saveReport: GoalContextValue["saveReport"] = (start, value, callback) => {
+    const next = updateWeeklyReport(snapshot, start, formatLocalDate(), value);
+    if (saving || next === snapshot) return callback(false);
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      callback(true);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else callback(false);
+  };
 
   const changeFrequency: GoalContextValue["changeFrequency"] = (original, taskId, day, choice, report) => {
     const next = reserveFrequency(snapshot, original, taskId, day, choice);
@@ -499,6 +513,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
+    saveReport,
     changeFrequency,
     approveReview,
     saveGoalPlan,
