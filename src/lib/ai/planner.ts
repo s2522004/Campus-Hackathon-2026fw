@@ -8,7 +8,7 @@ import type {
 import {
   aiProposedPlanSchema,
   questionsResponseSchema,
-} from "@/lib/ai/schemas";
+} from "./schemas";
 
 interface GoalInput {
   title: string;
@@ -38,79 +38,61 @@ function parseJsonFromLlmText(rawText: string): unknown {
   return JSON.parse(cleaned);
 }
 
-async function callConfiguredLlm(prompt: string): Promise<{
-  text: string;
-  provider: "gemini" | "openai";
-} | null> {
-  if (devEmailEnabled || localDemo) return null;
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+type Provider = {
+  key: () => string | undefined;
+  request: (prompt: string, key: string, signal: AbortSignal) => Promise<string | undefined>;
+};
+
+const providers: Record<"gemini" | "openai", Provider> = {
+  gemini: {
+    key: () => process.env.GEMINI_API_KEY,
+    async request(prompt, key, signal) {
+      const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST", signal,
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.5 },
+          }),
+        }
+      );
+      if (res.ok) return (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text;
+    },
+  },
+  openai: {
+    key: () => process.env.OPENAI_API_KEY,
+    async request(prompt, key, signal) {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.5,
-          },
+          model: process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: "目標達成コーチとして有効なJSONのみを返してください。" },
+            { role: "user", content: prompt },
+          ],
+          temperature: 0.5,
         }),
-      }
-    );
+      });
+      if (res.ok) return (await res.json())?.choices?.[0]?.message?.content;
+    },
+  },
+};
 
-    if (res.ok) {
-      const data = await res.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (typeof text === "string" && text.trim()) {
-        return { text, provider: "gemini" };
-      }
-    }
-  }
-
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  if (openaiKey) {
-    const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${openaiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "あなたは優しく伴走する目標達成コーチです。必ず有効なJSONのみを返してください。",
-          },
-          { role: "user", content: prompt },
-        ],
-        temperature: 0.5,
-      }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      const text = data?.choices?.[0]?.message?.content;
-      if (typeof text === "string" && text.trim()) {
-        return { text, provider: "openai" };
-      }
-    }
-  }
-
-  return null;
+async function callConfiguredLlm(prompt: string) {
+  const provider = process.env.GOAL_AI_PROVIDER?.trim();
+  if (devEmailEnabled || localDemo || (provider !== "gemini" && provider !== "openai")) return null;
+  const client = providers[provider];
+  const key = client.key()?.trim();
+  if (!key) return null;
+  const text = await client.request(prompt, key, AbortSignal.timeout(15000));
+  return typeof text === "string" && text.trim() ? { text, provider } : null;
 }
 
-/**
- * 目標に応じた追加質問を生成する（APIキー未設定時はルールベースフォールバック）
- */
 export async function generateFollowUpQuestions(input: GoalInput): Promise<{
   questions: AiFollowUpQuestion[];
   source: "gemini" | "openai" | "local-fallback";
@@ -146,15 +128,15 @@ export async function generateFollowUpQuestions(input: GoalInput): Promise<{
         questions?: AiFollowUpQuestion[];
       };
       const validated = questionsResponseSchema.safeParse({
-        questions: parsed?.questions,
+        ...parsed,
         source: llmResult.provider,
       });
       if (validated.success) {
         return validated.data;
       }
     }
-  } catch (err) {
-    console.warn("LLM question generation failed, falling back to local mode:", err);
+  } catch {
+    // Do not log private prompts, model output or provider credentials.
   }
 
   return {
@@ -177,6 +159,8 @@ export async function generateGoalPlan(
 ユーザーは「Goal Evolution」で以下の目標と現状を共有しました。
 ユーザーが無理なく毎日・毎週続けられるよう、中間目標（2〜3個）と具体的な小さなタスク（4〜6個）を提案してください。
 ※ ユーザーを責めず、ハードルの低い「最初の小さな一歩」を必ず含めてください。
+※ 食事制限、減量ノルマ、過度な運動、服薬やサプリ摂取をタスクにせず、健康目標では無理のない記録や振り返りを提案してください。
+※ 期限付きタスクはdueDateに実在する日付（YYYY-MM-DD）を指定してください。
 ※ frequencyType は "daily" | "weekly" | "once" | "deadline" のいずれかにしてください。
 ※ 1回の所要時間は分単位の非負整数、難易度と目標への貢献度は各1〜5の整数で評価し、理由を200字以内で記載してください。EXPは指定しません。
 
@@ -220,11 +204,11 @@ ${answerSummary}
         return validated.data;
       }
     }
-  } catch (err) {
-    console.warn("LLM plan generation failed, falling back to local mode:", err);
+  } catch {
+    // Do not log private prompts, model output or provider credentials.
   }
 
-  return buildLocalPlan(input);
+  return aiProposedPlanSchema.parse(buildLocalPlan(input));
 }
 
 function buildLocalQuestions(input: GoalInput): AiFollowUpQuestion[] {
@@ -310,7 +294,18 @@ function buildLocalPlan(
   const isWeekend = dailyTime.includes("週末");
 
   const mainFreq = isWeekend ? "weekly" : "daily";
-
+  const minutes = isGentle ? 10 : dailyTime.includes("30分") ? 30 : dailyTime.includes("1時間") ? 60 : 15;
+  const action: Record<GoalCategory, string> = {
+    study: "教材を1項目読み、覚えたことを自分の言葉で説明する",
+    certification: "練習問題を1問解き、解説で答えを確認する",
+    finance: "最近の支出を1件記録し、使い道を分類する",
+    fitness: "無理なくできた活動と体調を記録する",
+    diet: "生活リズムを振り返り、心地よく過ごせた場面を記録する",
+    habit: "決めたきっかけに合わせて習慣を一度試す",
+    other: "目標に向けて試したい小さな行動を1つ実践する",
+  };
+  const health = input.category === "fitness" || input.category === "diet";
+  const duration = health ? 5 : minutes;
 
   return {
     summary: `「${input.title}」を無理なく達成するため、確保できる時間（${dailyTime}）に合わせた段階的な計画を作成しました。下の項目はすべて自由に編集・削除・追加できます。`,
@@ -341,20 +336,18 @@ function buildLocalPlan(
       {
         tempId: "task_2",
         milestoneTempId: "ms_2",
-        title: isWeekend
-          ? `週末に「${input.title}」のメインワークを進める`
-          : `${dailyTime}だけ「${input.title}」に取り組む`,
+        title: (isWeekend ? "週末に" : "") + action[input.category],
         description: "完璧を目指さず、まずは時間分だけ手を動かすのがポイントです。",
         frequencyType: mainFreq,
         dueDate: null,
-        evaluation: { minutes: isGentle ? 10 : 15, difficulty: isGentle ? 2 : 3, contribution: 4, reason: "目標に直結する練習" },
+        evaluation: { minutes: duration, difficulty: isGentle ? 2 : 3, contribution: 4, reason: "目標に直結する練習" },
       },
       {
         tempId: "task_3",
         milestoneTempId: "ms_2",
-        title: "今日の取り組みを1行だけメモして振り返る",
+        title: "取り組みを1行だけメモして振り返る",
         description: "できたこと・気づいたことを記録して次の行動につなげます。",
-        frequencyType: "daily",
+        frequencyType: mainFreq,
         dueDate: null,
         evaluation: { minutes: 3, difficulty: 1, contribution: 2, reason: "短い振り返り" },
       },

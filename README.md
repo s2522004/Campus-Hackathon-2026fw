@@ -2,6 +2,15 @@
 
 目標達成に向けて AI が日々の小さなタスクを提案し、タスク達成で経験値（EXP）を獲得できる目標達成支援 Web アプリケーションの MVP 構成です。
 
+## P4-A 目標の追加質問・計画案（2026-12-18）
+
+- 標準はローカル提案です。既存のAPIキーだけでは外部に送信しません。画像生成の設定は独立しています。SQLや環境変数の追加なしで試せます。
+- [目標作成](http://localhost:3000/goals/new) で「AIに計画づくりを手伝ってもらう」を選びます。7カテゴリに応じた質問と行動例を用意しました。時間に「週末」を選ぶと毎日のタスクは提案しません。週末の実施は週内自由枠です。自由記述の意味解析はモックでは行いません。
+- 提案画面で中間目標を変更したり、期限付きタスクの日付を指定したりできます。中間目標を削除した場合はタスクを残して「指定なし」に戻します。承認前に日付・参照・評価を検証し、目標・中間目標・タスクを一括登録します。手動登録も引き続き利用できます。
+- 外部接続を選ぶ場合のみ、サーバーの `.env.local` に `GOAL_AI_PROVIDER=gemini` と `GEMINI_API_KEY`、または `GOAL_AI_PROVIDER=openai` と `OPENAI_API_KEY` を設定して再起動します。目標や回答が指定先に送信されます。デモ・開発メールモードでは常にモックです。
+- 15秒のタイムアウト、キー不足、不正なJSON、未知のタグ、直接のEXP指定などでは、他社に再送せずローカル案を表示します。AIの回答はそのまま保存しません。外部サービスの実接続と提案内容の安全性評価は未完了です。
+- `npm test` で7カテゴリ、承認後のデータ、接続先の選択と異常応答を検証します。`npm run test:auth` は模擬Supabaseで質問・計画APIを確認します。
+
 ## アバター担当の方へ（2026-12-18）
 
 [接続ガイド・コード例・編集範囲](docs/AVATAR_QUICKSTART.md) ｜ [詳細仕様](docs/05_AVATAR_HANDOFF.md)
@@ -146,7 +155,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 - **Three.js**（3D アバター描画・進化演出）
 - **Zod**（AI 入出力バリデーション）
 - **Supabase**（Google ログインとアカウントごとの保存。ローカルデモは明示起動）
-- **AI API**（Gemini / OpenAI 対応。API キー未設定時はローカルデモ AI が動作）
+- **AI API**（Gemini / OpenAI 対応。標準はローカル提案）
 
 ---
 
@@ -172,7 +181,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 - `src/lib/storage/localRepository.ts`: `localStorage` を使ったデータ永続化、初期サンプルデータ生成、承認済み AI 計画の一括登録、タスク完了/取り消し時の EXP 更新ロジック
 - `src/lib/storage/GoalContext.tsx`: アプリ全体に状態・操作（目標/タスク CRUD、タスク完了、進化・レベルアップ通知イベント、アバター更新）を提供する React Context
 - `src/lib/ai/schemas.ts`: AI API リクエスト・レスポンスの Zod バリデーションスキーマ
-- `src/lib/ai/planner.ts`: Gemini / OpenAI API 呼び出しと、API キー未設定時に動作するフォールバック計画生成ロジック
+- `src/lib/ai/planner.ts`: Gemini / OpenAI API 呼び出しと、標準のローカル計画生成ロジック
 
 ### API Route Handlers（Next.js サーバー側）
 - `src/app/api/ai/questions/route.ts`: `POST /api/ai/questions` — 目標入力から AI の追加質問を生成するエンドポイント

@@ -86,7 +86,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
   const child = spawn(process.execPath, [next, "dev", "-H", "localhost", "-p", String(port)], {
     stdio: "ignore",
-    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
+    env: { ...process.env, GOAL_AI_PROVIDER: "mock", NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
       NEXT_PUBLIC_AVATAR_DEMO: "0", NEXT_PUBLIC_LOCAL_DEMO: "0", NEXT_PUBLIC_DEV_EMAIL: "0", NEXT_TELEMETRY_DISABLED: "1" },
   });
   t.after(() => child.kill("SIGTERM"));
@@ -153,6 +153,15 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/",200);
   await visit("/",200);
   await visit("/habits",200);
+  const goal = { title: "資格を取る", category: "certification" };
+  const questions = await (await visit("/api/ai/questions",200,goal)).json();
+  assert.equal(questions.source, "local-fallback");
+  assert.equal(questions.questions.length, 3);
+  const plan = await (await visit("/api/ai/plan",200,{ ...goal, answers: { daily_time: "週末" } })).json();
+  assert.equal(plan.source, "local-fallback");
+  assert.equal(plan.tasks[1].frequencyType, "weekly");
+  await visit("/api/ai/plan",400,{ ...goal, answers: {}, exp: 100 });
+  assert.equal(account.revision, 1);
   const response = await visit("/api/growth?userId=other",200);
   assert.match(response.headers.get("cache-control"), /no-store/);
   const growth = await response.json();

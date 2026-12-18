@@ -19,6 +19,7 @@ import type {
   GoalPriority,
   TaskFrequencyType,
 } from "@/domain/types";
+import { editedPlanSchema } from "@/lib/ai/schemas";
 import { defaultEvaluation } from "@/domain/progression/evaluation";
 import { defaultTags } from "@/domain/progression/conditions";
 import { ConditionFields } from "@/components/tasks/ConditionFields";
@@ -180,14 +181,14 @@ export function GoalPlanWizard() {
   };
 
   const handleApproveAndSave = () => {
-    const validTasks = tasks.filter((t) => t.title.trim().length > 0);
-    if (validTasks.length === 0) {
-      setErrorMsg("少なくとも1つのタスクを残してください。");
+    if (!tasks.length || [...tasks, ...milestones].some(item => !item.title.trim())) {
+      setErrorMsg("タスクを1件以上残し、空欄の項目はタイトルを入力するか削除してください。");
       return;
     }
-
-    if (validTasks.some(t => !Number.isSafeInteger(t.evaluation.minutes) || t.evaluation.minutes < 0)) {
-      setErrorMsg("所要時間は0以上の整数で入力してください。");
+    const checked = editedPlanSchema.safeParse({ milestones, tasks });
+    if (!checked.success) {
+      const issue = checked.error.issues.find(i => i.code === "custom");
+      setErrorMsg(issue?.message ?? "計画の日付・所要時間・評価を確認してください。");
       return;
     }
     const createdGoal = saveGoalPlan({
@@ -197,8 +198,7 @@ export function GoalPlanWizard() {
       description: description.trim(),
       deadline: deadline || null,
       answers,
-      milestones: milestones.filter((m) => m.title.trim().length > 0),
-      tasks: validTasks,
+      ...checked.data,
     });
 
     router.push(`/goals/${createdGoal.id}`);
@@ -216,7 +216,7 @@ export function GoalPlanWizard() {
         </div>
       </div>}
 
-      {errorMsg && (
+      {errorMsg && step !== 3 && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {errorMsg}
         </div>
@@ -468,9 +468,11 @@ export function GoalPlanWizard() {
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      setMilestones((prev) => prev.filter((m) => m.tempId !== ms.tempId))
-                    }
+                    onClick={() => {
+                      setMilestones(prev => prev.filter(m => m.tempId !== ms.tempId));
+                      setTasks(prev => prev.map(t => t.milestoneTempId === ms.tempId
+                        ? { ...t, milestoneTempId: null } : t));
+                    }}
                     className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     aria-label="中間目標を削除"
                   >
@@ -542,6 +544,7 @@ export function GoalPlanWizard() {
                         onChange={(e) =>
                           handleUpdateDraftTask(task.tempId, {
                             frequencyType: e.target.value as TaskFrequencyType,
+                            dueDate: e.target.value === "deadline" ? task.dueDate ?? (deadline || null) : null,
                           })
                         }
                         className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
@@ -553,6 +556,21 @@ export function GoalPlanWizard() {
                       </select>
                     </label>
 
+                    {task.frequencyType === "deadline" && (
+                      <label className="text-xs text-slate-700">期限（必須）
+                        <input type="date" value={task.dueDate ?? ""}
+                          onChange={e => handleUpdateDraftTask(task.tempId, { dueDate: e.target.value || null })}
+                          className="ml-2 rounded-md border border-slate-200 p-1" />
+                      </label>
+                    )}
+                    <label className="min-w-0 text-xs text-slate-700">中間目標
+                      <select value={task.milestoneTempId ?? ""}
+                        onChange={e => handleUpdateDraftTask(task.tempId, { milestoneTempId: e.target.value || null })}
+                        className="block max-w-full rounded-md border border-slate-200 p-1">
+                        <option value="">指定なし</option>
+                        {milestones.map(m => <option key={m.tempId} value={m.tempId}>{m.title}</option>)}
+                      </select>
+                    </label>
                     <ConditionFields value={task.conditionTags ?? defaultTags(false)}
                       onChange={conditionTags => handleUpdateDraftTask(task.tempId, { conditionTags })}/>
                     <EvaluationFields value={task.evaluation} original={task.proposedEvaluation}
@@ -563,16 +581,17 @@ export function GoalPlanWizard() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <button
               type="button"
-              onClick={() => setStep(2)}
+              onClick={() => { setErrorMsg(null); setStep(2); }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
               質問に戻る
             </button>
 
+            {errorMsg && <p role="alert" className="text-sm text-rose-700">{errorMsg}</p>}
             <button
               type="button"
               onClick={handleApproveAndSave}
@@ -629,7 +648,7 @@ function SourceBadge({ source }: { source: string }) {
           : "bg-indigo-50 text-indigo-700"
       }`}
     >
-      {isFallback ? "デモAIモード（APIキー未設定）" : `AI: ${source}`}
+      {isFallback ? "ローカルの提案" : `AI: ${source}`}
     </span>
   );
 }

@@ -4,5 +4,5 @@
     "module": "commonjs", "moduleResolution": "node", "noEmit": false,
     "incremental": false, "rootDir": "../src", "outDir": "../out/tests"
   },
-  "include": ["../src/domain/avatar/updates.ts", "../src/domain/progression/streak.ts", "../src/domain/progression/achievement.ts", "../src/domain/goals/management.ts", "../src/lib/storage/localRepository.ts", "../src/domain/progression/rules.ts", "../src/lib/mock/avatarDemoStream.ts", "../src/lib/supabase/authPolicy.ts"]
+  "include": ["../src/lib/ai/planner.ts", "../src/domain/avatar/updates.ts", "../src/domain/progression/streak.ts", "../src/domain/progression/achievement.ts", "../src/domain/goals/management.ts", "../src/lib/storage/localRepository.ts", "../src/domain/progression/rules.ts", "../src/lib/mock/avatarDemoStream.ts", "../src/lib/supabase/authPolicy.ts"]
 }
