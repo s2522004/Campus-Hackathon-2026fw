@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateFollowUpQuestions, generateGoalPlan } from "../out/tests/lib/ai/planner.js";
 import { questionsResponseSchema, aiProposedPlanSchema, editedPlanSchema, planRequestSchema } from "../out/tests/lib/ai/schemas.js";
+import { startTaskReview } from "../out/tests/lib/ai/taskSuggestions.js";
 import { approvePlan } from "../out/tests/lib/storage/approvePlan.js";
 import { createInitialSnapshot, applyApprovedGoalPlan } from "../out/tests/lib/storage/localRepository.js";
 
@@ -84,6 +85,44 @@ test("承認した目標の保存確認が届くまで反映せず、同じ応�
   assert.equal(accepted.length, 1);
   assert.equal(accepted[0].goal.criterion, "英語で発表する");
   assert.equal(accepted[0].saved.tasks.length, snapshot.tasks.length + plan.tasks.length);
+});
+
+test("追加候補は実践タスクだけに提案し、選択した項目だけを保存する", async () => {
+  for (const [title, axis] of [["部屋を片付けたい","roomCleanliness"], ["歯みがき","hygiene"],
+    ["身だしなみを整える","grooming"], ["早寝早起き","vitality"]]) {
+    const params = { ...input, title, category: "habit" };
+    const draft = await generateGoalPlan(params);
+    const tasks = draft.tasks.map(startTaskReview);
+    assert.deepEqual(tasks.filter(t => t.proposedConditionTags?.length).map(t => t.proposedConditionTags), [[axis]]);
+    assert.ok(tasks.every(t => t.evaluation.reason && t.evaluation.reason.length <= 200));
+    const main = tasks[1];
+    assert.deepEqual(main.conditionTags, ["goalEngagement"]);
+    const save = task => {
+      const edited = editedPlanSchema.parse({ milestones: draft.milestones, tasks: [task] });
+      return applyApprovedGoalPlan(createInitialSnapshot(), { ...params, ...edited }).nextSnapshot.tasks[0];
+    };
+    const original = save(main);
+    assert.deepEqual(original.conditionTags, ["goalEngagement"]);
+    assert.ok(!("proposedConditionTags" in original));
+    for (const selected of [[], [axis], ["goalEngagement", axis]]) {
+      const saved = save({ ...main, conditionTags: selected });
+      assert.deepEqual(saved.conditionTags, selected);
+      assert.equal(saved.expReward, original.expReward);
+    }
+    const revised = save({ ...main, evaluation: { ...main.evaluation, difficulty: 5 } });
+    assert.equal(revised.evaluation.difficulty, 5);
+    assert.equal(revised.proposedEvaluation.difficulty, main.evaluation.difficulty);
+  }
+});
+
+test("AIからの確定タグ・重複候補・未知の候補・評価理由の欠落を拒否", async () => {
+  const plan = await generateGoalPlan(input);
+  const task = plan.tasks[1];
+  for (const patch of [{ conditionTags: ["vitality"] }, { proposedConditionTags: ["unknown"] },
+    { proposedConditionTags: ["hygiene", "hygiene"] }, { proposedConditionTags: ["goalEngagement"] },
+    { evaluation: { ...task.evaluation, reason: " " } }]) {
+    assert.throws(() => aiProposedPlanSchema.parse({ ...plan, tasks: [{ ...task, ...patch }] }));
+  }
 });
 
 test("明示した接続先だけを使い、429・タイムアウト・不正な出力は再送せずローカル案に戻る", async () => {

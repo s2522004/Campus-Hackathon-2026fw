@@ -47,12 +47,13 @@ const evaluation = z.object({
   reason: z.string().max(200).optional(),
 }).strict();
 
+const tags = z.array(z.custom<ConditionAxis>(tag => axes.includes(tag as ConditionAxis))).refine(unique);
 const task = z.object({
   tempId: id, milestoneTempId: id.nullable().default(null),
   title: text, description: z.string().default(""),
   frequencyType: z.enum(["daily", "weekly", "once", "deadline"]),
   dueDate: date.default(null),
-  conditionTags: z.array(z.custom<ConditionAxis>(tag => axes.includes(tag as ConditionAxis))).refine(unique).optional(),
+  proposedConditionTags: tags.refine(values => !values.includes("goalEngagement")).optional(),
   evaluation,
 }).strict();
 
@@ -73,7 +74,9 @@ function checkPlan(plan: { milestones: { tempId: string }[];
   }
 }
 
-export const aiTaskDraftSchema = task;
+export const aiTaskDraftSchema = task.extend({
+  evaluation: evaluation.extend({ reason: text.max(200) }),
+});
 export const aiProposedPlanSchema = z.object({
   summary: text, coachingNote: text,
   milestones: z.array(aiMilestoneDraftSchema).min(1),
@@ -84,5 +87,5 @@ export const aiProposedPlanSchema = z.object({
 // Only the editor may attach the original evaluation or remove all milestones.
 export const editedPlanSchema = z.object({
   milestones: z.array(aiMilestoneDraftSchema),
-  tasks: z.array(task.extend({ proposedEvaluation: evaluation.optional() })).min(1),
+  tasks: z.array(task.extend({ conditionTags: tags.optional(), proposedEvaluation: evaluation.optional() })).min(1),
 }).strict().superRefine(checkPlan);

@@ -1,3 +1,4 @@
+import { localActivity } from "./taskSuggestions";
 import { localDemo } from "../supabase/config";
 import { devEmailEnabled } from "../supabase/authPolicy";
 import type {
@@ -165,7 +166,8 @@ export async function generateGoalPlan(
 ※ 食事制限、減量ノルマ、過度な運動、服薬やサプリ摂取をタスクにせず、健康目標では無理のない記録や振り返りを提案してください。
 ※ 期限付きタスクはdueDateに実在する日付（YYYY-MM-DD）を指定してください。
 ※ frequencyType は "daily" | "weekly" | "once" | "deadline" のいずれかにしてください。
-※ 1回の所要時間は分単位の非負整数、難易度と目標への貢献度は各1〜5の整数で評価し、理由を200字以内で記載してください。EXPは指定しません。
+※ 各タスクに直接関係する追加候補だけを proposedConditionTags に指定してください。hygiene（清潔感）、grooming（身だしなみ）、vitality（活力）、roomCleanliness（部屋の綺麗さ）から重複なく選び、該当しなければ空配列にします。目標への取り組みは画面で初期選択します。準備や振り返りに目標全体のタグを一律に付けないでください。
+※ 1回の所要時間は分単位の非負整数、難易度と目標への貢献度は各1〜5の整数で評価し、時間・難易度・貢献度を選んだ理由を200字以内で記載してください。EXPは指定しません。
 
 目標タイトル: ${input.title}
 ジャンル: ${CATEGORY_LABELS[input.category]}
@@ -190,6 +192,7 @@ ${answerSummary}
       "description": "やり方やポイント",
       "frequencyType": "daily",
       "dueDate": null,
+      "proposedConditionTags": [],
       "evaluation": { "minutes": 5, "difficulty": 1, "contribution": 2, "reason": "準備の一歩" }
     }
   ]
@@ -325,8 +328,13 @@ function buildLocalPlan(
   };
   const health = input.category === "fitness" || input.category === "diet";
   const cap = constraint === limits.short || isGentle ? 10 : 60;
-  const duration = health ? 5 : Math.min(cap, minutes);
-  const challenge = !health && !isGentle && pace.includes("チャレンジ");
+  const activity = localActivity(input.category, input.title);
+  const duration = health || activity ? 5 : Math.min(cap, minutes);
+  const challenge = !activity && !health && !isGentle && pace.includes("チャレンジ");
+  const difficulty = activity || health || isGentle ? 2 : challenge ? 4 : 3;
+  const workload = activity || health ? "短時間で試せる行動" : isGentle ? "小さな一歩から始める希望" :
+    challenge ? "挑戦したいという希望" : "標準的なペース";
+  const reason = `${workload}に合わせ、1回${duration}分、難易度${difficulty}を提案します。目標に直接つながるため貢献度は4です。`;
   const frequency = isWeekend ? "週末を目安に週1回" : weekly ? "週1回" : "毎日";
   const note = constraint === limits.simple ? "振り返りは週1回にまとめました。"
     : constraint === limits.short ? "すべてのタスクを1回10分以内にしました。"
@@ -361,16 +369,17 @@ function buildLocalPlan(
         description: "最初のハードルを下げるための準備タスクです。",
         frequencyType: "once",
         dueDate: null,
-        evaluation: { minutes: 5, difficulty: 1, contribution: 2, reason: "取り組みを始めるための準備" },
+        evaluation: { minutes: 5, difficulty: 1, contribution: 2, reason: "準備物を1つ選ぶだけなので5分・難易度1。実践を支える準備として貢献度2です。" },
       },
       {
         tempId: "task_2",
         milestoneTempId: "ms_2",
-        title: (isWeekend ? "週末に" : "") + action[input.category],
+        title: (isWeekend ? "週末に" : "") + (activity?.title ?? action[input.category]),
+        proposedConditionTags: activity ? [activity.axis] : health ? ["vitality"] : [],
         description: challenge ? "余裕があれば、前回より一歩進めた点も確認しましょう。" : "無理のない範囲で、短い時間から試しましょう。",
         frequencyType: mainFreq,
         dueDate: null,
-        evaluation: { minutes: duration, difficulty: isGentle ? 2 : challenge ? 4 : 3, contribution: 4, reason: "目標に直結する練習" },
+        evaluation: { minutes: duration, difficulty, contribution: 4, reason },
       },
       ...(constraint === limits.simple ? [] : [{
         tempId: "task_3",
@@ -379,7 +388,7 @@ function buildLocalPlan(
         description: "できたこと・気づいたことを記録して次の行動につなげます。",
         frequencyType: mainFreq,
         dueDate: null,
-        evaluation: { minutes: 3, difficulty: 1, contribution: 2, reason: "短い振り返り" },
+        evaluation: { minutes: 3, difficulty: 1, contribution: 2, reason: "1行の記録なので3分・難易度1。継続の助けになるため貢献度2です。" },
       }]),
       {
         tempId: "task_4",
@@ -388,7 +397,7 @@ function buildLocalPlan(
         description: "負担が大きければタスクを小さく調整しましょう。",
         frequencyType: "weekly",
         dueDate: null,
-        evaluation: { minutes: Math.min(15, cap), difficulty: 3, contribution: 3, reason: "週ごとの計画調整" },
+        evaluation: { minutes: Math.min(15, cap), difficulty: 3, contribution: 3, reason: `週の進み具合を${Math.min(15, cap)}分で確認します。次の行動を考えるため難易度・貢献度はともに3です。` },
       },
     ],
     source: "local-fallback",

@@ -172,6 +172,7 @@ export interface AiMilestoneDraft {
 }
 
 export interface AiTaskDraft {
+  proposedConditionTags?: import("./progression/conditions").ConditionAxis[];
   conditionTags?: import("./progression/conditions").ConditionAxis[];
   tempId: string;
   milestoneTempId: string | null;

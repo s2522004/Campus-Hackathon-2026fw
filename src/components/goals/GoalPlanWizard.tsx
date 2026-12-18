@@ -19,6 +19,7 @@ import type {
   GoalPriority,
   TaskFrequencyType,
 } from "@/domain/types";
+import { startTaskReview } from "@/lib/ai/taskSuggestions";
 import { editedPlanSchema } from "@/lib/ai/schemas";
 import { defaultEvaluation } from "@/domain/progression/evaluation";
 import { defaultTags } from "@/domain/progression/conditions";
@@ -153,7 +154,7 @@ export function GoalPlanWizard() {
       setPlanSummary(data.summary ?? "");
       setCoachingNote(data.coachingNote ?? "");
       setMilestones(data.milestones ?? []);
-      setTasks((data.tasks ?? []).map((task: AiTaskDraft) => ({ ...task, proposedEvaluation: task.evaluation })));
+      setTasks((data.tasks ?? []).map(startTaskReview));
       setAiSource(data.source ?? "local-fallback");
       setStep(3);
     } catch (err) {
@@ -609,8 +610,17 @@ export function GoalPlanWizard() {
                         {milestones.map(m => <option key={m.tempId} value={m.tempId}>{m.title}</option>)}
                       </select>
                     </label>
-                    <ConditionFields value={task.conditionTags ?? defaultTags(false)}
+                    <ConditionFields value={task.conditionTags ?? defaultTags(false)} suggested={task.proposedConditionTags}
                       onChange={conditionTags => handleUpdateDraftTask(task.tempId, { conditionTags })}/>
+                    {task.proposedEvaluation && (
+                      <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <span>提案時　{task.proposedEvaluation.minutes}分・難易度 {task.proposedEvaluation.difficulty}・貢献度 {task.proposedEvaluation.contribution}</span>
+                        <button type="button" className="font-medium text-indigo-700 underline"
+                          onClick={() => handleUpdateDraftTask(task.tempId, { evaluation: task.proposedEvaluation })}>
+                          評価だけ提案に戻す
+                        </button>
+                      </div>
+                    )}
                     <EvaluationFields value={task.evaluation} original={task.proposedEvaluation}
                       onChange={evaluation => handleUpdateDraftTask(task.tempId, { evaluation })}/>
                   </div>

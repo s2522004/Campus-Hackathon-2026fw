@@ -160,6 +160,11 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   const plan = await (await visit("/api/ai/plan",200,{ ...goal, answers: { daily_time: "週末" } })).json();
   assert.equal(plan.source, "local-fallback");
   assert.equal(plan.tasks[1].frequencyType, "weekly");
+  const cleaning = await (await visit("/api/ai/plan",200,{
+    title: "部屋を片付けたい", category: "habit", answers: {},
+  })).json();
+  assert.deepEqual(cleaning.tasks[1].proposedConditionTags, ["roomCleanliness"]);
+  assert.ok(cleaning.tasks.every(t => !("conditionTags" in t)));
   const limit = questions.questions.find(q => q.id === "constraint");
   const limited = await (await visit("/api/ai/plan",200,{ ...goal, criterion: "合格する",
     questionLabels: { constraint: limit.question },
