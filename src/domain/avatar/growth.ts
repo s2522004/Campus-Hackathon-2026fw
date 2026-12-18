@@ -27,6 +27,7 @@ export function avatarGrowth(userId: string, revision: number, snapshot: AppData
     conditions: condition ? condition.conditions : initialConditions,
     goalConditions: condition ? condition.goalConditions : {},
     unlockedEvolutionIds: [], equippedEvolutionIds: [], unlockedItemIds: snapshot?.shopState?.owned ?? [],
-    equippedItemIds: snapshot?.shopState?.equipped ? [snapshot.shopState.equipped] : [],
+    equippedItemIds: snapshot?.shopState?.slots ? Object.values(snapshot.shopState.slots)
+      : snapshot?.shopState?.equipped ? [snapshot.shopState.equipped] : [],
   });
 }

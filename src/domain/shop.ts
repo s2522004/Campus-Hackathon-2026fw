@@ -1,13 +1,17 @@
 import type { AppDataSnapshot } from "./types";
 
-export type Frame = {
+export const slotLabels = { frame: "飾り枠", outfit: "衣装", tabletop: "卓上家具", background: "背景" } as const;
+export type ShopSlot = keyof typeof slotLabels;
+export type ShopItem = {
+  // Absent only for the original profile_shop RPC.
+  slot?: ShopSlot; released?: boolean;
   id: string; title: string; price: number; level: number;
   starts: string | null; ends: string | null; selling: boolean;
   owned: boolean; equipped: boolean;
 };
-export type Shop = { userId: string; balance: number; level: number; items: Frame[] };
-export type FrameRequest = { action: "buy" | "equip" | "remove"; frame: Frame };
-export type ChangeFrame = (request: FrameRequest, current: AppDataSnapshot,
+export type Shop = { userId: string; balance: number; level: number; items: ShopItem[] };
+export type ShopRequest = { action: "buy" | "equip" | "remove"; item: ShopItem };
+export type ChangeShopItem = (request: ShopRequest, current: AppDataSnapshot,
   commit: (snapshot: AppDataSnapshot) => void) => Promise<Shop>;
 
 export function frameStyle(id?: string | null) {
@@ -20,10 +24,20 @@ export function frameStyle(id?: string | null) {
   }
 }
 
-export function purchaseBlock(shop: Shop, frame: Frame) {
-  if (frame.owned) return "購入済み";
-  if (!frame.selling) return "販売期間外";
-  if (shop.level < frame.level) return `Lv.${frame.level}で解放`;
-  if (shop.balance < frame.price) return `あと${frame.price - shop.balance} Coin必要`;
+export function purchaseBlock(shop: Shop, item: ShopItem) {
+  if (item.owned) return "購入済み";
+  if (item.released === false) return "見本 · 販売準備中";
+  if (!item.selling) return "販売期間外";
+  if (shop.level < item.level) return `Lv.${item.level}で解放`;
+  if (shop.balance < item.price) return `あと${item.price - shop.balance} Coin必要`;
   return "";
+}
+
+// Use the amount recorded at checkout, even when the catalog price changes.
+export function purchaseHistory(snapshot: AppDataSnapshot) {
+  return snapshot.expLogs
+    .filter(log => log.userId === snapshot.profile.id && log.sourceType === "purchase"
+      && Number.isSafeInteger(log.coinDelta) && (log.coinDelta ?? 0) < 0
+      && Number.isFinite(Date.parse(log.createdAt)))
+    .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }

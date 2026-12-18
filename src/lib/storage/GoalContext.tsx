@@ -62,10 +62,10 @@ function canAssignTask(state: AppDataSnapshot, goalId: string, milestoneId?: str
 
 type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "deadline" | "status" | "priority" | "criterion" | "archivedFrom">>;
 
-import type { ChangeFrame, FrameRequest, Shop } from "@/domain/shop";
+import type { ChangeShopItem, ShopRequest, Shop } from "@/domain/shop";
 
 interface GoalContextValue {
-  changeFrame?: (request: FrameRequest) => Promise<Shop>;
+  changeShopItem?: (request: ShopRequest) => Promise<Shop>;
   snapshot: AppDataSnapshot;
   isHydrated: boolean;
   /**
@@ -127,12 +127,12 @@ interface GoalContextValue {
 
 const GoalContext = createContext<GoalContextValue | null>(null);
 
-export function GoalProvider({ children, initial, onSave, onRecord, onFrame, saving = false }: {
+export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, saving = false }: {
   saving?: boolean;
   children: React.ReactNode;
   initial?: AppDataSnapshot;
   onSave?: (next: AppDataSnapshot, committed: (saved: AppDataSnapshot) => void) => void;
-  onFrame?: ChangeFrame;
+  onShopItem?: ChangeShopItem;
   onRecord?: (command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) => void;
 }) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
@@ -510,7 +510,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, onFrame, sav
   }, []);
 
   const value: GoalContextValue = {
-    changeFrame: onFrame ? request => onFrame(request, snapshot, setSnapshot) : undefined,
+    changeShopItem: onShopItem ? request => onShopItem(request, snapshot, setSnapshot) : undefined,
     snapshot,
     isHydrated,
     progress,

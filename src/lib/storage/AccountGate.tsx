@@ -13,7 +13,7 @@ import { AvatarLinkBridge } from "@/components/avatar/AvatarLinkBridge";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { setAvatarOwner } from "./avatarStore";
-import type { ChangeFrame } from "@/domain/shop";
+import type { ChangeShopItem } from "@/domain/shop";
 import { GoalProvider } from "./GoalContext";
 
 import { AvatarDemo } from "../mock/AvatarDemo";
@@ -82,7 +82,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
-  const changeFrame: ChangeFrame = async ({ action, frame }, current, commit) => {
+  const changeShopItem: ChangeShopItem = async ({ action, item }, current, commit) => {
     const client = getSupabaseClient();
     if (!client || saving.current || current.profile.id !== id) throw new Error("BUSY");
     saving.current = true;
@@ -94,8 +94,8 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         commit(first.snapshot);
         stream?.commit(first.revision, first.snapshot);
       }
-      const { data, error } = await client.rpc("change_profile_frame", {
-        actor_id: id, expected_revision: revision.current, intent: action, item: frame.id, quoted_price: frame.price,
+      const { data, error } = await client.rpc(item.slot ? "change_shop_item" : "change_profile_frame", {
+        actor_id: id, expected_revision: revision.current, intent: action, item: item.id, quoted_price: item.price,
       });
       if (error || data?.snapshot?.profile?.id !== id || data.shop?.userId !== id) {
         throw new Error(error?.message ?? "ACCOUNT_CHANGED");
@@ -200,7 +200,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
           {process.env.NODE_ENV === "development" && (
             <Suspense fallback={null}><AvatarDebug issue={avatarIssue} /></Suspense>
           )}
-          <GoalProvider initial={initial} onSave={save} onRecord={record} onFrame={changeFrame} saving={status !== "ready"}>{children}</GoalProvider>
+          <GoalProvider initial={initial} onSave={save} onRecord={record} onShopItem={changeShopItem} saving={status !== "ready"}>{children}</GoalProvider>
         </AvatarSubscription.Provider>
       </div>}
     </>

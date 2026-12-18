@@ -385,3 +385,16 @@ export function AvatarBridge({ sync, enqueue }: {
 - TASK_COMPLETED は達成、STATE_RESTORED は取消、LEVEL_UP はレベル上昇時です。GOAL_COMPLETED は進行中・停止中から最終目標を達成したときだけです。レベル上昇では進化させません。
 - STREAK_ACHIEVED は新規の正の連続報酬ごとに通知し、DBの初回100日フラグがあるときだけ streak_100 を指定します。CONDITION_CHANGED は全体・各軸・目標別スコアの差分で通知します。1回の保存で複数のイベントが届く場合があります。
 - src/domain/avatar/updates.ts で保存版と応答を照合します。古い版・同一版は無視し、版が飛んだ場合は状態だけを同期します。eventId はユーザー内で保存版と連番の組です。演出データの検証失敗時は状態のみ反映します。未ロード時は resolveAnimation で代替し、非同期再生エラーは描画側で処理してください。
+
+## P5-C
+
+ショップの購入品は成長契約の `unlockedItemIds`、装備中の購入品は `equippedItemIds` に入ります。配列順に依存せずIDで判定し、未対応のIDは無視してください。無料のレベル家具は従来の仕組みを維持します。
+
+| 商品ID | 装備枠 | 表示 |
+|---|---|---|
+| frame_mint / frame_sunset / frame_night | frame | 既存の名前表示が担当 |
+| outfit_starry_hoodie | outfit | 星空パーカー |
+| tabletop_vase | tabletop | 卓上の花瓶。座標は未確定 |
+| background_dusk | background | 夕暮れの丘 |
+
+同一枠には最大1点です。新商品の描画は未連携で、現時点のショップ表示はアイコンです。アバター側でモデル・ライセンス・装備・解除・再読み込みを検証し、チームで販売を決めた後に、DB管理者が対象商品のみ `public.shop_frames.released` を true に変更します。販売停止は false に戻します。販売を止めても購入済み品の装備は可能です。シークレット品はこの公開カタログに登録しません。
