@@ -408,3 +408,27 @@ test("予定0件で達成扱いにせず、締め切り後だけ未達成とす�
   assert.equal(periodResult(2,2,false),"done");
   assert.throws(() => periodResult(1,2,true));
 });
+
+import { conditionScore } from "../out/tests/domain/progression/conditions.js";
+
+test("CON-01/02 基本値と7日補正の検算、0〜100と回復上限", () => {
+  for (const adjust of [false,true]) {
+    let score = 100;
+    for (let day=1; day<=7; day++) score = conditionScore(score,0,day,0,day,adjust);
+    assert.equal(score,adjust ? 3 : 36);
+  }
+  assert.equal(conditionScore(100,0,1,0,1,true),95);
+  assert.equal(conditionScore(80,1,0,1,0,true),90);
+  assert.equal(conditionScore(65,4,0,4,0,true),85);
+  assert.equal(conditionScore(95,1,0,1,0,true),100);
+  assert.equal(conditionScore(1,0,5,0,7,true),0);
+});
+
+import { defaultTags, conditionBand } from "../out/tests/domain/progression/conditions.js";
+
+test("F05 初期タグとコンディション4段階の境界", () => {
+  assert.deepEqual(defaultTags(false),["goalEngagement"]);
+  assert.deepEqual(defaultTags(true),[]);
+  assert.deepEqual([0,29,30,59,60,79,80,100].map(n => conditionBand(n).id),
+    ["needs_recovery","needs_recovery","low","low","normal","normal","good","good"]);
+});

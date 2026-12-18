@@ -2,9 +2,60 @@
 
 目標達成に向けて AI が日々の小さなタスクを提案し、タスク達成で経験値（EXP）を獲得できる目標達成支援 Web アプリケーションの MVP 構成です。
 
+## SQLの適用状況が分からないとき（2026-12-18）
+
+一括実行や再実行は避けてください。対象プロジェクトの SQL Editor で以下の **SELECTだけ** を実行すると、現行5段階の主要なテーブル・関数・トリガーを確認できます。業務データの読み書きはありません。
+
+```sql
+with checks(step, file_name, markers) as (
+  values
+    (1, 'account_state.sql', array[
+      to_regclass('public.account_state') is not null,
+      exists(select from pg_policies where schemaname='public' and tablename='account_state' and policyname='own_state')]),
+    (2, '202612170001_auth_foundation.sql', array[
+      to_regclass('public.user_growth') is not null,
+      to_regclass('public.conditions') is not null,
+      to_regprocedure('public.initialize_account()') is not null,
+      to_regprocedure('public.complete_onboarding(text)') is not null]),
+    (3, '202612180001_reward_ledger.sql', array[
+      to_regclass('public.exp_history') is not null,
+      to_regprocedure('public.record_task_reward(jsonb)') is not null,
+      exists(select from pg_trigger where tgrelid=to_regclass('public.account_state')
+        and tgname='guard_account_rewards' and tgenabled in ('O','A'))]),
+    (4, '202612180002_streak_rewards.sql', array[
+      to_regclass('public.streak_periods') is not null,
+      to_regprocedure('public.ge_record_base(jsonb)') is not null,
+      exists(select from pg_trigger where tgrelid=to_regclass('public.account_state')
+        and tgname='zz_apply_streaks' and tgenabled in ('O','A'))]),
+    (5, '202612180003_conditions.sql', array[
+      to_regclass('public.condition_days') is not null,
+      to_regprocedure('public.ge_apply_conditions()') is not null,
+      exists(select from pg_trigger where tgrelid=to_regclass('public.account_state')
+        and tgname='zzz_conditions' and tgenabled in ('O','A'))])
+)
+select step, file_name, case
+  when true = all(markers) then '主要項目あり'
+  when false = all(markers) then '主要項目なし'
+  else '一部のみ・要確認' end as status
+from checks order by step;
+```
+
+- 「主要項目あり」は再実行しません。これは現在の構成の確認で、実行履歴や全定義の一致を保証するものではありません。
+- 「一部のみ・要確認」や途中の段階だけ欠けている場合は移行を止めます。「主要項目なし」でも自動的に実行せず、対象環境とバックアップを確認し、各段階の事前確認を行ってください。
+- 1〜4がそろって5だけ未確認なら [P3-Dの事前確認](docs/P3D_DATABASE_REVIEW.md) へ。P1からP3-Dまでの各ファイルは `supabase/migrations/` にあります。
+- `supabase/schema.sql`、`supabase/avatar.sql`、`supabase/drafts/` は現行の適用手順に含めません。`tests/*.sql` は使い捨てのローカルDB専用です。共有Supabaseで実行しないでください。
+
+## 2026-12-18 更新 · P3-D コンディション（F05）
+
+- 清潔感、身だしなみ、活力、部屋の綺麗さ、目標への取り組みを選ぶ共通フォームと保存用の型を追加しました。目標別の値は5項目と別に管理します。
+- 目標タスクの初期値は「目標への取り組み」、習慣は未選択です。手動登録・編集とAI計画の確認画面で複数選択でき、完了時点の項目を保持します。旧タスクも同じ初期値を使います。
+- ホームに総合と5項目の状態を4段階で、目標詳細には目標別スコアを表示します。1枠達成で10回復し、1日最大20です。未達成は直近7日間の達成率で補正します。休息・停止・スキップは低下対象外です。
+- [P3-Dの確認と適用手順](docs/P3D_DATABASE_REVIEW.md) を追加しました。利用者から対象環境でのP3-D適用・動作確認の報告がありました。追加の環境変数は不要です。表示・計算は移行後のログイン環境で最初の更新から有効になります。ローカルデモではDBのスコアは表示されません。
+- `npm test` で4段階の境界と補正式を検証します。アバター担当用には `conditionState.conditions` と `conditionState.goalConditions` を保存し、3Dモデルの描画は変更していません。
+
 ## 2026-12-18 更新 · P3-C 全達成と連続記録（F04）
 
-**共有DBには未適用です。** [事前確認と移行手順](docs/P3C_DATABASE_REVIEW.md) を確認してください。P3-Bの再実行や追加の環境変数は不要です。
+**開発用Supabaseで利用者が動作確認済みです。** [事前確認と移行手順](docs/P3C_DATABASE_REVIEW.md) を確認してください。P3-Bの再実行や追加の環境変数は不要です。
 
 - 当日指定の目標タスクと習慣を1枠以上すべて完了すると30 EXP・10 Coinを付与します。週内自由枠、休息、スキップを除外し、単発は期限日のみ対象です。当日の予定追加・取消でも報酬とレベルをDBで再計算します。
 - ホームに全体の連続記録と全達成の進捗、目標一覧・目標詳細・習慣に対象ごとの連続数と最高記録を表示します。日と週を区別し、3・7・14・30・60・100・180・365の節目報酬を[資料03](docs/03_ALGORITHMS.md)に沿って処理します。

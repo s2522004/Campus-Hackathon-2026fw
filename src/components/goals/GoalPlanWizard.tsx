@@ -20,6 +20,8 @@ import type {
   TaskFrequencyType,
 } from "@/domain/types";
 import { defaultEvaluation } from "@/domain/progression/evaluation";
+import { defaultTags } from "@/domain/progression/conditions";
+import { ConditionFields } from "@/components/tasks/ConditionFields";
 import { EvaluationFields } from "@/components/tasks/EvaluationFields";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { GoalFields } from "./GoalFields";
@@ -551,6 +553,8 @@ export function GoalPlanWizard() {
                       </select>
                     </label>
 
+                    <ConditionFields value={task.conditionTags ?? defaultTags(false)}
+                      onChange={conditionTags => handleUpdateDraftTask(task.tempId, { conditionTags })}/>
                     <EvaluationFields value={task.evaluation} original={task.proposedEvaluation}
                       onChange={evaluation => handleUpdateDraftTask(task.tempId, { evaluation })}/>
                   </div>

@@ -5,6 +5,8 @@ import React, { useState } from "react";
 import { X } from "lucide-react";
 import type { Milestone, Task, TaskEvaluation, TaskFrequencyType } from "@/domain/types";
 import { defaultEvaluation } from "@/domain/progression/evaluation";
+import { defaultTags } from "@/domain/progression/conditions";
+import { ConditionFields } from "./ConditionFields";
 import { EvaluationFields } from "./EvaluationFields";
 
 interface TaskFormModalProps {
@@ -20,6 +22,7 @@ interface TaskFormModalProps {
     frequencyType: TaskFrequencyType;
     dueDate: string | null;
     evaluation?: TaskEvaluation;
+    conditionTags: NonNullable<Task["conditionTags"]>;
   }) => void;
   onClose: () => void;
 }
@@ -31,6 +34,7 @@ export function TaskFormModal({
   onSubmit,
   onClose,
 }: TaskFormModalProps) {
+  const [conditionTags, setConditionTags] = useState(initialTask?.conditionTags ?? defaultTags(habit));
   const [milestoneId, setMilestoneId] = useState(initialTask?.milestoneId ?? "");
   const [title, setTitle] = useState(initialTask?.title ?? "");
   const [description, setDescription] = useState(initialTask?.description ?? "");
@@ -73,7 +77,7 @@ export function TaskFormModal({
         value: Number(data.get("threshold")), unit: String(data.get("unit")).trim(),
       } : undefined,
       dueDate: frequencyType === "deadline" || frequencyType === "once" ? dueDate || null : null,
-      evaluation,
+      evaluation, conditionTags,
     });
     onClose();
   };
@@ -207,6 +211,7 @@ export function TaskFormModal({
             </div>}
           </fieldset>
 
+          <ConditionFields value={conditionTags} onChange={setConditionTags}/>
           {evaluation ? <EvaluationFields value={evaluation} habit={habit}
             original={initialTask?.proposedEvaluation} onChange={setEvaluation}/> :
             <div className="rounded-xl bg-slate-50 p-3 text-sm">

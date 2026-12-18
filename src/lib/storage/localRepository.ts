@@ -11,6 +11,7 @@ import type {
 } from "@/domain/types";
 import { available, canUndo, meetsTarget } from "../../domain/tasks/records";
 import { evaluatedFields, evaluationVersion, taskReward } from "../../domain/progression/evaluation";
+import { defaultTags } from "../../domain/progression/conditions";
 import { scheduledSlots } from "../../domain/tasks/schedule";
 
 export const avatarDemo = process.env.NODE_ENV === "development" &&
@@ -244,6 +245,7 @@ export function applyApprovedGoalPlan(
     description: t.description.trim(),
     frequencyType: t.frequencyType,
     dueDate: t.dueDate || null,
+    conditionTags: t.conditionTags ?? defaultTags(false),
     ...evaluatedFields(t.evaluation),
     proposedEvaluation: t.proposedEvaluation,
     isActive: true,

@@ -98,6 +98,7 @@ export interface TaskEvaluation {
 }
 
 export interface Task {
+  conditionTags?: import("./progression/conditions").ConditionAxis[];
   evaluation?: TaskEvaluation;
   proposedEvaluation?: TaskEvaluation;
   target?: NumericTarget;
@@ -171,6 +172,7 @@ export interface AiMilestoneDraft {
 }
 
 export interface AiTaskDraft {
+  conditionTags?: import("./progression/conditions").ConditionAxis[];
   tempId: string;
   milestoneTempId: string | null;
   title: string;
@@ -191,6 +193,7 @@ export interface AiProposedPlan {
 
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
+  conditionState?: import("./progression/conditions").ConditionState;
   streakState?: import("./progression/streak").StreakState;
   checkedThrough?: string;
   missed?: { taskId: string; title: string; day: string; key: string; label: string }[];

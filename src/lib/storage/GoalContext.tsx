@@ -85,6 +85,7 @@ interface GoalContextValue {
   deleteGoal: (goalId: string) => void;
   addTask: (params: {
     goalId: string | null;
+    conditionTags?: Task["conditionTags"];
     schedule?: Task["schedule"]; target?: Task["target"];
     milestoneId?: string | null;
     title: string;
@@ -101,7 +102,7 @@ interface GoalContextValue {
         | "title"
         | "description"
         | "milestoneId"
-        | "target" | "schedule" | "frequencyType"
+        | "conditionTags" | "target" | "schedule" | "frequencyType"
         | "dueDate"
         | "evaluation"
         | "isActive"
@@ -252,6 +253,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
   const addTask = useCallback(
     (params: {
       goalId: string | null;
+      conditionTags?: Task["conditionTags"];
       schedule?: Task["schedule"]; target?: Task["target"];
       milestoneId?: string | null;
       title: string;
@@ -266,6 +268,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
         id: createId("task"),
         goalId: params.goalId,
         kind: params.goalId === null ? "habit" : "goal",
+        conditionTags: params.conditionTags,
         schedule: params.schedule,
         target: params.target,
         milestoneId: params.milestoneId ?? null,
@@ -297,7 +300,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
           | "title"
           | "description"
           | "milestoneId"
-          | "target" | "schedule" | "frequencyType"
+          | "conditionTags" | "target" | "schedule" | "frequencyType"
           | "dueDate"
           | "evaluation"
           | "isActive"

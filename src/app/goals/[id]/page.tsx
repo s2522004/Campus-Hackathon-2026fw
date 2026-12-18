@@ -1,5 +1,6 @@
 "use client";
 
+import { conditionBand } from "@/domain/progression/conditions";
 import { streakLabel } from "@/domain/progression/streak";
 
 import React, { useMemo, useState } from "react";
@@ -220,6 +221,11 @@ export default function GoalDetailPage() {
               </div>
             </div>
 
+            {active && snapshot.conditionState?.goalConditions[goal.id] !== undefined && (
+              <p className="mt-3 text-sm font-semibold text-teal-800">
+                この目標のコンディション {snapshot.conditionState.goalConditions[goal.id]} / 100 · {conditionBand(snapshot.conditionState.goalConditions[goal.id]).label}
+              </p>
+            )}
             {isCompleted ? (
               <p className="mt-5 text-sm font-bold text-emerald-700">達成済み</p>
             ) : (

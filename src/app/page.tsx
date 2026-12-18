@@ -2,6 +2,7 @@
 
 import { streakLabel } from "@/domain/progression/streak";
 import { canUndo } from "@/domain/tasks/records";
+import { ConditionPanel } from "@/components/goals/ConditionPanel";
 import { GoalList } from "@/components/goals/GoalList";
 import { priorityRank } from "@/domain/goals/management";
 import { avatarDemo } from "@/lib/storage/localRepository";
@@ -200,6 +201,7 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+          {snapshot.conditionState && <ConditionPanel state={snapshot.conditionState}/>}
         </section>
 
         {/* 右カラム：今日のタスク＆目標一覧 */}
