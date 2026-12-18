@@ -41,6 +41,7 @@ export interface AvatarAppearance {
  *  - toon3d         : E2 トゥーン調3D（ゲームのような、くっきりした塗りと輪郭線）
  *  - matteLikeness  : F1 E1 に「似せる」指示を強く入れたもの（F2 は F1 に顔のアップ写真を足したもの）
  *  - likenessRefine : F3 の2回目。F1 の画像の顔だけを写真に近づけて描き直す（baseImage = F1 の画像）
+ *  - fullBodyChibi  : お部屋用の全身ちびキャラ。その段階の画像（baseImage）を全身にする（写真は似せる補助）
  *  （D3 は painted で描いた画像を chibi に変換する2段階。組み合わせなので variant はない）
  */
 export type AvatarPromptVariant =
@@ -53,7 +54,8 @@ export type AvatarPromptVariant =
   | "animated3dMatte"
   | "toon3d"
   | "matteLikeness"
-  | "likenessRefine";
+  | "likenessRefine"
+  | "fullBodyChibi";
 
 /** 理想の姿の設定画面で入力する内容 */
 export interface IdealAvatarSettings {
@@ -89,6 +91,8 @@ export interface AvatarStudioData {
   referencePhoto: string | null;
   /** stageId → 画像 */
   images: Record<string, AvatarStageImage>;
+  /** stageId → お部屋用の全身ちびキャラ画像（試作。images より古いものは使わない） */
+  bodyImages?: Record<string, AvatarStageImage>;
 }
 
 /** POST /api/avatar/generate のリクエスト */

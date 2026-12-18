@@ -59,12 +59,16 @@ export function orderReferenceImages(
   if (variant === "template-first") {
     return [templateImage, photo].filter((v): v is string => v !== null);
   }
+  if (variant === "fullBodyChibi") {
+    // image 0 = その段階のアバター画像（全身にする元）, image 1 = 写真（似せる補助）
+    return [baseImage, photo].filter((v): v is string => v !== null);
+  }
   // テンプレートを使わない作り方：image 0 = 写真, image 1 = 段階1の画像
   return photo ? [photo, baseImage].filter((v): v is string => v !== null) : [];
 }
 
 /** テンプレートを使わない作り方の絵柄（イラストらしさ：painted < animated3d ≒ webtoon < chibiLikeness < chibi） */
-const DIRECT_STYLES: Record<Exclude<AvatarPromptVariant, "template-first" | "likenessRefine">, string> = {
+const DIRECT_STYLES: Record<Exclude<AvatarPromptVariant, "template-first" | "likenessRefine" | "fullBodyChibi">, string> = {
   painted:
     "Digital painted illustration of the person in image 0, painterly soft brush strokes and stylized shading, like a skilled illustrator's portrait. Clearly an illustration, not a photo: slightly simplified skin texture and details.",
   webtoon:
@@ -108,7 +112,16 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
   const variant = input.variant ?? "template-first";
   const outfit = `Wearing ${STAGE_OUTFITS[stage.id] ?? "casual clothes"}.`;
   const likenessFirst = variant === "matteLikeness" || variant === "likenessRefine";
-  if (variant === "likenessRefine") {
+  if (variant === "fullBodyChibi") {
+    // お部屋用：その段階の画像のキャラを、同じ顔・服のまま全身のちびキャラにする
+    lines.push(
+      "Image 0 is a 3D animated character portrait from the chest up." + (hasPhoto ? " Image 1 is a photo of the real person it is based on." : ""),
+      "Draw the same character as a cute full-body chibi figure, about 2.5 heads tall, standing straight and facing the viewer with arms relaxed. The whole body from the top of the head to the shoes must be visible, centered, with empty space around it.",
+      `Keep exactly the same face, hairstyle, hair color, skin tone, glasses or no glasses, art style and matte 3D rendering as image 0, and the same top (${STAGE_OUTFITS[stage.id] ?? "casual clothes"}). Add simple matching pants and shoes.` +
+        (hasPhoto ? " Use image 1 only to keep the face recognizable." : ""),
+      "Plain flat light gray background, no floor, no props. Absolutely no cast shadow or ground shadow under or beside the feet: the character stands on nothing.",
+    );
+  } else if (variant === "likenessRefine") {
     // F3 の2回目：image 1（1回目の結果）の絵柄はそのまま、顔だけ写真に近づける
     lines.push(
       "Image 0 is a photo of a real person. Image 1 is a 3D animated character portrait of that same person.",

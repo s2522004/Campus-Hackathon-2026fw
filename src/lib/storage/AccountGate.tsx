@@ -8,6 +8,8 @@ import { acceptsUser } from "@/lib/supabase/authPolicy";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { EvolutionCelebrationHost } from "@/components/avatar/EvolutionCelebrationHost";
 import { CelebrationSoundHost } from "@/components/avatar/CelebrationSoundHost";
+import { RoomGiftHost } from "@/components/room/RoomGiftHost";
+import { AvatarLinkBridge } from "@/components/avatar/AvatarLinkBridge";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { setAvatarOwner } from "./avatarStore";
@@ -205,6 +207,9 @@ export function AccountGate({ children }: { children: ReactNode }) {
       {/* 進化演出と効果音は GoalProvider（AccountGate の中）が必要 */}
       <EvolutionCelebrationHost />
       <CelebrationSoundHost />
+      <RoomGiftHost />
+      {/* アバター連携の受け取り口（1か所だけ） */}
+      <AvatarLinkBridge />
     </>
   );
   if (localDemo && process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AVATAR_DEMO === "1") {

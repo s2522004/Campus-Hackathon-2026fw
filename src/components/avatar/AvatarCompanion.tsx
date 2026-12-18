@@ -4,6 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { isTaskCompletedInCurrentPeriod, isTaskForToday } from "@/domain/tasks/schedule";
 import { countStreakDays, getIdleCheers, getReactionCheer, type CheerContext } from "@/domain/avatar/cheer";
+import { getLinkedCheer } from "@/domain/avatar/linkedReaction";
+import { useAvatarLink } from "@/lib/avatar/avatarLink";
+import { useAvatarReactionSource } from "@/lib/avatar/useAvatarReaction";
 
 /** 達成直後のひとことを出しておく時間 */
 const REACTION_MS = 6000;
@@ -13,12 +16,15 @@ const REACTION_MS = 6000;
  * 親要素に relative を付け、その中（アバター表示の上）に置く。
  *  - ふだん：今の状況に合ったひとこと（吹き出しをタップすると次のひとことへ）
  *  - タスク完了・レベルアップ・進化の直後：それに反応したひとことを数秒出す
+ *    （アバター連携で届いたイベントにも反応する。どちらに反応するかは useAvatarReactionSource）
  */
-export function AvatarCompanion() {
-  const { snapshot, evolution, celebration } = useGoalStore();
+export function AvatarCompanion({ className = "left-3 top-24" }: { className?: string } = {}) {
+  const { snapshot, evolution } = useGoalStore();
+  const { growth } = useAvatarLink();
+  const { local, linked } = useAvatarReactionSource();
   const [idleIndex, setIdleIndex] = useState(0);
   // この画面を開く前のお祝いには反応しない
-  const [initialCelebrationId] = useState(() => celebration?.id ?? null);
+  const [initialIds] = useState(() => [local?.id ?? null, linked?.id ?? null]);
   const [expiredId, setExpiredId] = useState<number | null>(null);
 
   const ctx: CheerContext = useMemo(() => {
@@ -34,42 +40,50 @@ export function AvatarCompanion() {
     };
   }, [snapshot.tasks, snapshot.taskLogs, snapshot.streakState, evolution]);
 
-  const activeCelebration =
-    celebration && celebration.id !== initialCelebrationId && celebration.id !== expiredId ? celebration : null;
+  // 新しいほう（id が大きいほう）に反応する
+  const fresh = (id: number | undefined) => id !== undefined && !initialIds.includes(id) && id !== expiredId;
+  const activeLocal = local && fresh(local.id) ? local : null;
+  const activeLinked = linked && growth && fresh(linked.id) ? linked : null;
+  const active =
+    activeLinked && (!activeLocal || activeLinked.id > activeLocal.id)
+      ? {
+          id: activeLinked.id,
+          text: getLinkedCheer(activeLinked.event, growth!),
+          exp: activeLinked.event.type === "TASK_COMPLETED" ? (activeLinked.event.gainedExp ?? 0) : 0,
+        }
+      : activeLocal
+        ? { id: activeLocal.id, text: getReactionCheer(activeLocal, ctx), exp: activeLocal.expGained }
+        : null;
+  const activeId = active?.id ?? null;
 
   useEffect(() => {
-    if (!activeCelebration) return;
-    const id = activeCelebration.id;
-    const timer = window.setTimeout(() => setExpiredId(id), REACTION_MS);
+    if (activeId === null) return;
+    const timer = window.setTimeout(() => setExpiredId(activeId), REACTION_MS);
     return () => window.clearTimeout(timer);
-  }, [activeCelebration]);
+  }, [activeId]);
 
   const idleCheers = getIdleCheers(ctx);
-  const text = activeCelebration
-    ? getReactionCheer(activeCelebration, ctx)
-    : idleCheers[idleIndex % idleCheers.length];
+  const text = active ? active.text : idleCheers[idleIndex % idleCheers.length];
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          if (activeCelebration) setExpiredId(activeCelebration.id);
+          if (active) setExpiredId(active.id);
           else setIdleIndex((i) => i + 1);
         }}
         aria-live="polite"
         title="タップすると次のひとこと"
-        className={`absolute left-3 top-24 z-10 max-w-[55%] rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
-          activeCelebration
+        className={`absolute ${className} z-10 max-w-[55%] rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
+          active
             ? "border-amber-200 bg-amber-50 text-amber-900"
             : "border-slate-200 bg-white/90 text-slate-700 hover:bg-white"
         }`}
       >
         {text}
       </button>
-      {activeCelebration && activeCelebration.expGained > 0 && (
-        <FloatingExp key={activeCelebration.id} amount={activeCelebration.expGained} />
-      )}
+      {active && active.exp > 0 && <FloatingExp key={active.id} amount={active.exp} />}
     </>
   );
 }

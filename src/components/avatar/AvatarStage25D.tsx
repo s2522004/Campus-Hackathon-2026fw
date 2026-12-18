@@ -9,6 +9,8 @@
  *  - 光の玉（hasFloatingOrbs）：画像の前後を回るので奥行きが出る
  *  - 後光（hasCrownOrHalo）：画像の背後で回る光の筋
  * マウス（スマホはドラッグ）に合わせて画像が少し傾く。
+ * 全身画像のときは浮かせずに足を地面につけ、呼吸・体重移動・ふとした仕草（跳ねる・首をかしげる・横を見る）で
+ * 生きている感じを出す。達成時は回転せず、ためてジャンプして着地する。
  * 生成画像は無地の背景なので、ふちから背景色を塗りつぶして透明にし、人物だけを浮かせる。
  *
  * 似せる役は画像、雰囲気づくりは 3D、と役割を分けている。
@@ -16,10 +18,17 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { EvolutionStageDefinition } from "@/domain/progression/rules";
+import { removeBackground, removeFloorShadow, trimTransparent } from "@/lib/image/removeBackground";
+import { elongateFigure } from "@/lib/image/elongateFigure";
 
 interface AvatarStage25DProps {
   /** 表示する画像（data URL） */
   imageUrl: string;
+  /**
+   * true なら imageUrl は全身画像（お部屋と同じもの）。
+   * 人物のまわりの余白を切り落とし、足元を魔法陣にそろえて全体が見えるように立たせる。
+   */
+  fullBody?: boolean;
   stage: EvolutionStageDefinition;
   /** 値が増えるたびに達成リアクション（ジャンプ＆回転・光の粒がはじける・オーラが光る）を再生 */
   celebrationTrigger?: number;
@@ -29,9 +38,12 @@ interface AvatarStage25DProps {
 const CARD_SIZE = 2.5;
 const CARD_Y = 0.3;
 const FLOOR_Y = CARD_Y - CARD_SIZE / 2 - 0.05;
+/** 全身画像を立たせるときの高さ（足元が FLOOR_Y、頭が胸から上の画像の上端あたり） */
+const FULL_BODY_HEIGHT = 2.75;
 
 export function AvatarStage25D({
   imageUrl,
+  fullBody = false,
   stage,
   celebrationTrigger = 0,
   heightClassName = "h-80 sm:h-96",
@@ -62,8 +74,10 @@ export function AvatarStage25D({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-    camera.position.set(0, 0.35, 5.2);
-    camera.lookAt(0, 0.1, 0);
+    // 全身のときは背が高いので、少し上を見て足元の魔法陣を画面の下のほうに寄せる
+    const lookY = fullBody ? 0.5 : 0.1;
+    camera.position.set(0, lookY + 0.25, 5.2);
+    camera.lookAt(0, lookY, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, height);
@@ -117,17 +131,32 @@ export function AvatarStage25D({
     const imageTexture = new THREE.Texture();
     imageTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
     let disposed = false;
+    /** 全身画像の大きさ（画像の縦横比が分かってから決まる） */
+    const bodyScale = { x: 1, y: 1 };
     loadImage(imageUrl)
       .then((img) => {
         if (disposed) return;
-        imageTexture.image = removeBackground(img);
+        if (fullBody) {
+          // お部屋と同じ処理：背景・足元の影・余白を取り除き、人物だけの大きさにする
+          // さらに、お部屋用のちびキャラ（約2.5頭身）を頭身の高い体つきに伸ばす（画像は作り直さない）
+          const canvas = elongateFigure(trimTransparent(removeFloorShadow(removeBackground(img))));
+          const h = FULL_BODY_HEIGHT;
+          const w = (h * canvas.width) / Math.max(1, canvas.height);
+          bodyScale.x = w / CARD_SIZE;
+          bodyScale.y = h / CARD_SIZE;
+          card.scale.set(bodyScale.x, bodyScale.y, 1);
+          imageTexture.image = canvas;
+        } else {
+          imageTexture.image = removeBackground(img);
+        }
         imageTexture.needsUpdate = true;
       })
       .catch(() => {
         /* 読み込めなければ何も表示しない（周囲の演出は出る） */
       });
     const cardMaterial = new THREE.ShaderMaterial({
-      uniforms: { map: { value: imageTexture }, feather: { value: 0.16 } },
+      // 全身画像は人物の形で切り抜いてあるので、ふちのぼかし（角丸の枠）は使わない
+      uniforms: { map: { value: imageTexture }, feather: { value: 0.16 }, useFrame: { value: fullBody ? 0 : 1 } },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
@@ -139,9 +168,15 @@ export function AvatarStage25D({
       fragmentShader: /* glsl */ `
         uniform sampler2D map;
         uniform float feather;
+        uniform float useFrame;
         varying vec2 vUv;
         void main() {
           vec4 color = texture2D(map, vUv);
+          if (useFrame < 0.5) {
+            if (color.a < 0.01) discard;
+            gl_FragColor = color;
+            return;
+          }
           vec2 d = abs(vUv - 0.5) * 2.0;
           float r = 0.22;
           vec2 q = d - (1.0 - r);
@@ -154,8 +189,11 @@ export function AvatarStage25D({
       transparent: true,
       side: THREE.DoubleSide,
     });
-    const card = new THREE.Mesh(new THREE.PlaneGeometry(CARD_SIZE, CARD_SIZE), cardMaterial);
-    card.position.y = CARD_Y;
+    const cardGeometry = new THREE.PlaneGeometry(CARD_SIZE, CARD_SIZE);
+    // 全身画像は足元を原点にする：呼吸・体重移動・着地のつぶれが「足を地面につけたまま」になる
+    if (fullBody) cardGeometry.translate(0, CARD_SIZE / 2, 0);
+    const card = new THREE.Mesh(cardGeometry, cardMaterial);
+    card.position.y = fullBody ? FLOOR_Y : CARD_Y;
     stageGroup.add(card);
 
     // ---- 足元の影と魔法陣 ---------------------------------------------------
@@ -173,6 +211,8 @@ export function AvatarStage25D({
     shadow.rotation.x = -Math.PI / 2;
     shadow.scale.set(1, 0.55, 1);
     shadow.position.y = FLOOR_Y + 0.01;
+    // 全身のときは足元の丸い影を出さない（魔法陣の上に灰色のかたまりが見えるため）
+    shadow.visible = !fullBody;
     scene.add(shadow);
 
     const magicCircle = new THREE.Mesh(
@@ -305,6 +345,77 @@ export function AvatarStage25D({
     const clock = new THREE.Clock();
     let frameId = 0;
     let spin = 0;
+    /**
+     * 全身のときの「ふとした仕草」。数秒おきに1つ選んで再生する。
+     *  hop  : うれしそうに小さく跳ねる
+     *  lean : 首をかしげるように体を少し傾ける
+     *  look : 体を少しひねって横を見る
+     */
+    type Gesture = "hop" | "lean" | "look";
+    let gesture: { kind: Gesture; start: number; dir: number } | null = null;
+    let nextGestureAt = 3 + Math.random() * 3;
+
+    /** 全身の姿勢（足元が原点）。呼吸・体重移動・仕草・達成時のジャンプを重ねる */
+    const animateBody = (t: number, motion: number) => {
+      // 呼吸：約3秒で1回。吸うと少し縦に伸び、横は少し細くなる
+      const breath = Math.sin(t * 2.1) * motion;
+      let sx = 1 - breath * 0.007;
+      let sy = 1 + breath * 0.014;
+      // 体重移動：ゆっくり左右に重心が動く
+      let lean = (Math.sin(t * 0.55) * 0.018 + Math.sin(t * 1.3) * 0.006) * motion;
+      let turn = Math.sin(t * 0.37) * 0.06 * motion;
+      let lift = 0;
+
+      // ふとした仕草
+      if (motion && !gesture && celebrateRef.current <= 0.001 && t >= nextGestureAt) {
+        const kinds: Gesture[] = ["hop", "lean", "look"];
+        gesture = { kind: kinds[Math.floor(Math.random() * kinds.length)], start: t, dir: Math.random() < 0.5 ? -1 : 1 };
+      }
+      if (gesture) {
+        const duration = gesture.kind === "hop" ? 0.9 : 1.8;
+        const p = (t - gesture.start) / duration;
+        if (p >= 1 || celebrateRef.current > 0.001) {
+          gesture = null;
+          nextGestureAt = t + 4 + Math.random() * 5;
+        } else if (gesture.kind === "hop") {
+          // 2回ちょこんと跳ねる（しゃがむ → 伸びる → 着地でつぶれる）
+          const q = (p * 2) % 1;
+          const air = q > 0.25 && q < 0.75 ? Math.sin(((q - 0.25) / 0.5) * Math.PI) : 0;
+          const squash = q <= 0.25 ? Math.sin((q / 0.25) * Math.PI) : q >= 0.75 ? Math.sin(((q - 0.75) / 0.25) * Math.PI) : 0;
+          lift += air * 0.12;
+          sy *= 1 + air * 0.04 - squash * 0.06;
+          sx *= 1 - air * 0.02 + squash * 0.04;
+        } else {
+          // 傾けて少し止まり、戻す
+          const k = Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5) * (1 - smoothstep(0.65, 1, p));
+          if (gesture.kind === "lean") lean += gesture.dir * 0.07 * k;
+          else turn += gesture.dir * 0.32 * k;
+        }
+      }
+
+      // 達成リアクション：ためて → 大きくジャンプ（体が伸びる）→ 着地でつぶれる → うれしくて左右にゆれる
+      if (celebrateRef.current > 0.001) {
+        const p = 1 - celebrateRef.current;
+        if (p < 0.15) {
+          const k = Math.sin((p / 0.15) * Math.PI * 0.5);
+          sy *= 1 - 0.1 * k;
+          sx *= 1 + 0.06 * k;
+        } else if (p < 0.65) {
+          const q = (p - 0.15) / 0.5;
+          lift += Math.sin(q * Math.PI) * 0.45;
+          const stretch = Math.sin(q * Math.PI) * (1 - q);
+          sy *= 1 + 0.08 * stretch;
+          sx *= 1 - 0.04 * stretch;
+        } else {
+          const q = (p - 0.65) / 0.35;
+          const land = Math.max(0, 1 - q * 3);
+          sy *= 1 - 0.08 * Math.sin(land * Math.PI);
+          sx *= 1 + 0.05 * Math.sin(land * Math.PI);
+          lean += Math.sin(q * Math.PI * 4) * 0.07 * (1 - q);
+        }
+      }
+      return { sx, sy, lean, turn, lift };
+    };
 
     const animate = () => {
       frameId = requestAnimationFrame(animate);
@@ -332,13 +443,24 @@ export function AvatarStage25D({
 
       tilt.x += (tilt.targetX - tilt.x) * 0.08;
       tilt.y += (tilt.targetY - tilt.y) * 0.08;
-      stageGroup.rotation.x = tilt.x;
+      // 全身は足を地面につけて立っているので、前後には傾けない
+      stageGroup.rotation.x = fullBody ? 0 : tilt.x;
       stageGroup.rotation.y = tilt.y + Math.sin(t * 0.6) * 0.08 * motion;
 
-      const float = Math.sin(t * 1.6) * 0.06 * motion;
-      card.position.y = CARD_Y + float + jump;
-      card.rotation.y = spin;
-      shadow.scale.set(1 - float - jump * 0.4, 0.55 * (1 - float - jump * 0.4), 1);
+      const float = fullBody ? 0 : Math.sin(t * 1.6) * 0.06 * motion;
+      if (fullBody) {
+        const pose = animateBody(t, motion);
+        card.position.y = FLOOR_Y + pose.lift;
+        card.scale.set(bodyScale.x * pose.sx, bodyScale.y * pose.sy, 1);
+        card.rotation.z = pose.lean;
+        card.rotation.y = pose.turn;
+        const s = 1 - Math.min(0.5, pose.lift * 0.9);
+        shadow.scale.set(s, 0.55 * s, 1);
+      } else {
+        card.position.y = CARD_Y + float + jump;
+        card.rotation.y = spin;
+        shadow.scale.set(1 - float - jump * 0.4, 0.55 * (1 - float - jump * 0.4), 1);
+      }
 
       const pulse = 1 + Math.sin(t * 2.2) * 0.05 * (0.5 + intensity) + flash * 0.25;
       aura.scale.set(pulse, pulse, 1);
@@ -392,7 +514,7 @@ export function AvatarStage25D({
       disposeScene(scene);
       renderer.dispose();
     };
-  }, [imageUrl, stage]);
+  }, [imageUrl, fullBody, stage]);
 
   return (
     <div
@@ -417,82 +539,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/**
- * 画像のふちとつながっている背景色の部分を透明にする（塗りつぶし）。
- * 人物とつながっていない背景だけを消すので、背景と似た色の肌や服が欠けにくい。
- */
-function removeBackground(img: HTMLImageElement): HTMLCanvasElement {
-  const size = 512;
-  const [canvas, ctx] = createCanvas(size);
-  ctx.drawImage(img, 0, 0, size, size);
-  const imageData = ctx.getImageData(0, 0, size, size);
-  const px = imageData.data;
-
-  // 背景色＝上のふちと、左右のふちの上半分の平均
-  // （上半身の構図では体が下のふちにかかるので、下側は使わない）
-  let r = 0, g = 0, b = 0, n = 0;
-  const addSample = (x: number, y: number) => {
-    const o = (y * size + x) * 4;
-    r += px[o]; g += px[o + 1]; b += px[o + 2]; n++;
-  };
-  for (let i = 0; i < size; i++) addSample(i, 0);
-  for (let i = 0; i < size / 2; i++) {
-    addSample(0, i);
-    addSample(size - 1, i);
-  }
-  r /= n; g /= n; b /= n;
-  const tolerance = 42;
-  const isBackground = (o: number) =>
-    Math.abs(px[o] - r) + Math.abs(px[o + 1] - g) + Math.abs(px[o + 2] - b) < tolerance * 1.8;
-
-  // ふちから幅優先で塗りつぶし
-  const mask = new Uint8Array(size * size); // 1 = 背景
-  const queue = new Int32Array(size * size);
-  let head = 0, tail = 0;
-  const push = (x: number, y: number) => {
-    const idx = y * size + x;
-    if (mask[idx] || !isBackground(idx * 4)) return;
-    mask[idx] = 1;
-    queue[tail++] = idx;
-  };
-  // 塗りつぶしの出発点も、背景色を測った所（上のふち・左右のふちの上半分）だけにする。
-  // 下のふちは服なので、出発点にすると白いシャツや明るい服が背景と間違われて透けてしまう。
-  // 体の横の背景（左右の下のほう）は、上からつながっているのでそのまま消える。
-  for (let i = 0; i < size; i++) push(i, 0);
-  for (let i = 0; i < size / 2; i++) {
-    push(0, i);
-    push(size - 1, i);
-  }
-  while (head < tail) {
-    const idx = queue[head++];
-    const x = idx % size, y = (idx - x) / size;
-    if (x > 0) push(x - 1, y);
-    if (x < size - 1) push(x + 1, y);
-    if (y > 0) push(x, y - 1);
-    if (y < size - 1) push(x, y + 1);
-  }
-
-  // 背景の割合が少なすぎる（＝背景が無地でない）ときは元の画像のまま
-  if (tail < size * size * 0.15) return canvas;
-
-  // 境目がギザギザにならないよう、周囲 3x3 の平均で透明度を決める
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let bg = 0, count = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-          bg += mask[ny * size + nx]; count++;
-        }
-      }
-      px[(y * size + x) * 4 + 3] = Math.round(255 * (1 - bg / count));
-    }
-  }
-  ctx.putImageData(imageData, 0, 0);
-  return canvas;
-}
-
 function resetParticle(positions: Float32Array, speeds: Float32Array, i: number, randomHeight: boolean) {
   const angle = Math.random() * Math.PI * 2;
   const radius = 0.4 + Math.random() * 1.1;
@@ -500,6 +546,11 @@ function resetParticle(positions: Float32Array, speeds: Float32Array, i: number,
   positions[i * 3 + 1] = randomHeight ? FLOOR_Y + Math.random() * (CARD_SIZE + 0.4) : FLOOR_Y;
   positions[i * 3 + 2] = Math.sin(angle) * radius * 0.6;
   speeds[i] = 0.25 + Math.random() * 0.45;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number) {
+  const k = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return k * k * (3 - 2 * k);
 }
 
 function easeInOut(x: number) {

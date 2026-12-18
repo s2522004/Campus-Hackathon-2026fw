@@ -152,6 +152,20 @@ export function playLevelUp(): void {
   sparkle(ac, out, t + 0.3, 6, 0.4);
 }
 
+/** プレゼントを開ける：ポンッ（ふたが飛ぶ）→ キラキラと上がっていく音（約1秒） */
+export function playGiftOpen(): void {
+  const ac = getContext();
+  if (!ac) return;
+  const out = master(ac, 0.8);
+  const t = ac.currentTime + 0.02;
+  tone(ac, out, { freq: note(60), start: t, duration: 0.12, type: "sine", volume: 0.3, glideTo: note(84) });
+  whoosh(ac, out, t + 0.05, 0.35, 0.12);
+  [76, 79, 84, 88, 91].forEach((n, i) =>
+    tone(ac, out, { freq: note(n), start: t + 0.18 + i * 0.06, duration: 0.3, type: "triangle", volume: 0.13 }),
+  );
+  sparkle(ac, out, t + 0.3, 8, 0.6);
+}
+
 /**
  * 進化：EvolutionOverlay の演出に合わせる
  *   0〜1.4秒 力をためる（音がうなりながら上がる）
