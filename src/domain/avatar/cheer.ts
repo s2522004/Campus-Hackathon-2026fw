@@ -9,6 +9,7 @@
  */
 import type { TaskLog } from "@/domain/types";
 import { formatLocalDate } from "@/domain/tasks/schedule";
+import { getItemsUnlockedBetween } from "@/domain/room/roomItems";
 
 export interface CheerContext {
   now: Date;
@@ -84,10 +85,13 @@ const TASK_COMPLETE_CHEERS = ["ナイス！その調子！", "一歩前進！え
  */
 export function getReactionCheer(event: CheerEvent, ctx: CheerContext): string {
   if (event.type === "evolution") {
-    return `「${event.stageName ?? "新しい姿"}」に進化したよ！ここまで来られたのはあなたのおかげ！`;
+    return `「${event.stageName ?? "新しい姿"}」に進化したよ！部屋の雰囲気も変わったみたい！`;
   }
   if (event.type === "level_up") {
-    return `Lv.${event.newLevel ?? ""}になったよ！力がわいてきた！`;
+    const level = event.newLevel ?? 0;
+    const items = getItemsUnlockedBetween(level - 1, level);
+    if (items.length > 0) return `Lv.${level}になったよ！お部屋にプレゼントが届いたみたい…！`;
+    return `Lv.${level}になったよ！力がわいてきた！`;
   }
   const remaining = ctx.todayTotal - ctx.todayDone;
   if (ctx.todayTotal > 0 && remaining === 0) return "今日のタスク全部クリア！最高の一日だね！";

@@ -27,7 +27,9 @@ import {
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
-import { MainAvatarView, useHasAvatarImages } from "@/components/avatar/MainAvatarView";
+import { useHasAvatarImages } from "@/components/avatar/MainAvatarView";
+import { AvatarViewSwitcher } from "@/components/room/AvatarViewSwitcher";
+import { useAvatarCelebrationTrigger } from "@/lib/avatar/useAvatarReaction";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
 
@@ -46,6 +48,8 @@ export default function HomePage() {
 
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
   const hasAvatarImages = useHasAvatarImages();
+  // アバターが跳ねるきっかけ（タスク達成など。アバター連携のイベントも含む）
+  const avatarCelebration = useAvatarCelebrationTrigger();
 
   const goalMap = useMemo(() => {
     return new Map(snapshot.goals.map((g) => [g.id, g]));
@@ -96,7 +100,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
         {/* 左カラム：3Dアバター＆成長ステータス */}
         <section className="space-y-4 lg:col-span-5">
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
@@ -131,12 +135,13 @@ export default function HomePage() {
                 )}
               </div>
 
-              <MainAvatarView
+              <AvatarViewSwitcher
                 avatarConfig={snapshot.profile.avatarConfig}
                 stage={progress.currentStage}
-                celebrationTrigger={celebration?.id ?? 0}
-              />
-              <AvatarCompanion />
+                celebrationTrigger={avatarCelebration}
+              >
+                <AvatarCompanion className="left-0 top-2" />
+              </AvatarViewSwitcher>
               <AvatarRefreshNotice className="mb-4" />
             </div>
 
@@ -181,20 +186,20 @@ export default function HomePage() {
               </div>
 
               {/* 進化段階ロードマップ */}
-              <div className="grid grid-cols-4 gap-1.5 pt-1">
+              <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5 pt-1 sm:grid-cols-4">
                 {PROGRESSION_CONFIG.evolutionStages.map((s) => {
                   const unlocked = s.stageNumber <= progress.currentStage.stageNumber;
                   return (
                     <div
                       key={s.id}
-                      className={`rounded-lg border px-2 py-1.5 text-center text-[11px] ${
+                      className={`rounded-lg border px-1.5 py-1.5 text-center text-[11px] ${
                         unlocked
                           ? "border-indigo-200 bg-indigo-50 font-semibold text-indigo-800"
                           : "border-slate-100 bg-slate-50 text-slate-400"
                       }`}
                     >
                       <div>{s.minAchievementRate}%+</div>
-                      <div className="truncate">{s.name}</div>
+                      <div className="whitespace-nowrap">{s.name}</div>
                     </div>
                   );
                 })}
