@@ -1,3 +1,4 @@
+import { growthLevel } from "../out/tests/domain/progression/rules.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { completionFixtures, scenes, initialGrowth } from "../out/tests/lib/mock/avatarFixtures.js";
@@ -7,6 +8,9 @@ import { resolveAnimation } from "../out/tests/domain/avatar/animationCatalog.js
 test("全モックの型、成長状態、イベント版を検証する", () => {
   for (const { growth, events } of Object.values(scenes)) {
     growthSchema.parse(growth);
+    for (const [key, expected] of Object.entries(growthLevel(growth.totalExp))) {
+      assert.equal(growth[key], expected, key);
+    }
     for (const event of events) {
       eventSchema.parse(event);
       assert.equal(event.stateVersion, growth.stateVersion);

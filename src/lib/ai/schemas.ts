@@ -51,8 +51,12 @@ export const aiTaskDraftSchema = z.object({
   description: z.string().default(""),
   frequencyType: z.enum(["daily", "weekly", "once", "deadline"]),
   dueDate: z.string().nullable().default(null),
-  difficulty: z.enum(["easy", "normal", "hard"]).default("normal"),
-  expReward: z.number().int().min(5).max(500).default(30),
+  evaluation: z.object({
+    minutes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    difficulty: z.number().int().min(1).max(5),
+    contribution: z.number().int().min(1).max(5),
+    reason: z.string().max(200).optional(),
+  }),
 });
 
 export const aiProposedPlanSchema = z.object({

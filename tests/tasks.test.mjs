@@ -6,10 +6,10 @@ import { isTaskForToday, isTaskCompletedInCurrentPeriod as completed } from "../
 
 process.env.TZ = "Asia/Tokyo";
 
-test("旧レベル計算のEXP境界と取り消しを確認する", () => {
+test("旧デモのEXPを維持して新レベル境界と取り消しを確認する", () => {
   let state = createAvatarDemoSnapshot();
   const totals = [20, 35, 65, 160, 430, 700, 1020, 1340, 1660, 1980];
-  const stages = [1, 1, 1, 2, 2, 3, 3, 3, 3, 4];
+  const stages = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3];
   function check(index) {
     assert.equal(state.profile.totalExp, totals[index]);
     assert.equal(progress(state.profile.totalExp).currentStage.stageNumber, stages[index]);
@@ -334,4 +334,58 @@ test("休息は予定回数から除外し、当日戻すと元に戻る", () =>
   const rested = setException(state,task.id,day,day,"rest",date);
   assert.equal(rate(rested),1);
   assert.equal(rate(setException(rested,task.id,day,day,null,date)),0.5);
+});
+
+import { growthLevel } from "../out/tests/domain/progression/rules.js";
+
+test("LV-01/02 累積EXPの境界とLv100の余剰EXP", () => {
+  for (const [total, level] of [[0,1],[199,1],[200,2],[449,2],[450,3],[1100,5],[3600,10],[9199,16],[9200,17],[10200,18],[92199,99],[92200,100],[95000,100]]) {
+    const result = growthLevel(total);
+    assert.equal(result.totalExp,total);
+    assert.equal(result.level,level);
+    if (level === 100) {
+      assert.equal(result.nextLevelExp,null);
+      assert.equal(result.remainingToNext,null);
+      assert.equal(result.currentLevelExp,0);
+    } else assert.equal(result.remainingToNext,result.nextLevelExp-result.currentLevelExp);
+  }
+  for (const bad of [-1,0.1,Infinity,NaN]) assert.throws(() => growthLevel(bad));
+});
+
+import { taskExp, largeChange } from "../out/tests/domain/progression/evaluation.js";
+
+test("EXP-01〜03 時間区分・四捨五入・資料の5例と入力範囲", () => {
+  const exp = (minutes,difficulty,contribution) => taskExp({minutes,difficulty,contribution});
+  for (const [t,d,c,expected] of [[0,1,1,10],[3,1,4,30],[20,2,3,40],[15,3,4,60],[45,4,4,70],[120,5,5,100]]) {
+    assert.equal(exp(t,d,c),expected);
+  }
+  const times = [4,5,14,15,29,30,59,60,89,90,119,120];
+  assert.deepEqual(times.map(t=>exp(t,1,1)),[10,20,20,20,20,30,30,30,30,40,40,40]);
+  assert.deepEqual(times.map(t=>exp(t,2,2)),[30,30,30,40,40,40,40,50,50,50,50,60]);
+  for (const args of [[-1,3,3],[1.5,3,3],[NaN,3,3],[0,0,3],[0,6,1],[0,2.5,3],[0,3,6],[0,1,0]]) {
+    assert.throws(()=>exp(...args),/INVALID_EVALUATION/);
+  }
+});
+
+test("EXP-04 警告の境界と提案の直接EXP無視、取り消し再達成の評価固定", () => {
+  const evaluation = {minutes:15,difficulty:3,contribution:4};
+  assert.ok(largeChange(evaluation,{...evaluation,difficulty:5}));
+  assert.ok(largeChange(evaluation,{...evaluation,minutes:30}));
+  assert.ok(largeChange(evaluation,{...evaluation,minutes:7}));
+  assert.ok(!largeChange(evaluation,{...evaluation,minutes:29}));
+  const { nextSnapshot } = applyApprovedGoalPlan(createAvatarDemoSnapshot(), {
+    title:"英語",category:"study",description:"",deadline:null,milestones:[],
+    tasks:[{title:"単語",description:"",dueDate:null,frequencyType:"daily",evaluation,expReward:500}],
+  });
+  const task = nextSnapshot.tasks.find(t=>t.title==="単語");
+  assert.equal(task.expReward,60);
+  const at = new Date(2026,11,18);
+  const done = toggle(nextSnapshot,task.id,at).nextSnapshot;
+  assert.equal(done.taskLogs[0].ruleVersion,"standard-v1");
+  const undone = toggle(done,task.id,at).nextSnapshot;
+  task.evaluation = {minutes:120,difficulty:5,contribution:5};
+  const again = toggle(undone,task.id,at).nextSnapshot;
+  assert.deepEqual(again.taskLogs[0].evaluation,evaluation);
+  assert.equal(again.taskLogs[0].expEarned,60);
+  assert.equal(toggle(again,task.id,new Date(2026,11,19)).expDelta,100);
 });

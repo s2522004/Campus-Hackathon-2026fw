@@ -90,7 +90,16 @@ export interface RepeatSchedule {
 export type NumericTarget = { operator: ">=" | "<=" | "="; value: number; unit: string };
 export type DayException = { day: string; key: string; reason: "rest" | "skip" };
 
+export interface TaskEvaluation {
+  minutes: number;
+  difficulty: number;
+  contribution: number;
+  reason?: string;
+}
+
 export interface Task {
+  evaluation?: TaskEvaluation;
+  proposedEvaluation?: TaskEvaluation;
   target?: NumericTarget;
   exceptions?: DayException[];
   id: string;
@@ -122,10 +131,14 @@ export interface TaskLog {
   target?: NumericTarget;
   timeZone?: string;
   expEarned: number;
+  evaluation?: TaskEvaluation;
+  ruleVersion?: string;
   completedAt: string;
 }
 
 export interface ExpLog {
+  evaluation?: TaskEvaluation;
+  ruleVersion?: string;
   operationId?: string;
   periodKey?: string;
   id: string;
@@ -162,8 +175,8 @@ export interface AiTaskDraft {
   description: string;
   frequencyType: TaskFrequencyType;
   dueDate: string | null;
-  difficulty: TaskDifficulty;
-  expReward: number;
+  evaluation: TaskEvaluation;
+  proposedEvaluation?: TaskEvaluation;
 }
 
 export interface AiProposedPlan {
@@ -184,4 +197,15 @@ export interface AppDataSnapshot {
   tasks: Task[];
   taskLogs: TaskLog[];
   expLogs: ExpLog[];
+}
+
+export interface TaskRecordCommand {
+  taskId: string;
+  key: string;
+  day: string;
+  timeZone: string;
+  operationId: string;
+  action: "complete" | "undo";
+  logId?: string;
+  actual?: number;
 }

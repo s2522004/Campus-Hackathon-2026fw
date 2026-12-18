@@ -5,7 +5,6 @@ import type {
   AiProposedPlan,
   GoalCategory,
 } from "@/domain/types";
-import { resolveDefaultExp } from "@/domain/progression/rules";
 import {
   aiProposedPlanSchema,
   questionsResponseSchema,
@@ -179,7 +178,7 @@ export async function generateGoalPlan(
 ユーザーが無理なく毎日・毎週続けられるよう、中間目標（2〜3個）と具体的な小さなタスク（4〜6個）を提案してください。
 ※ ユーザーを責めず、ハードルの低い「最初の小さな一歩」を必ず含めてください。
 ※ frequencyType は "daily" | "weekly" | "once" | "deadline" のいずれかにしてください。
-※ difficulty は "easy" | "normal" | "hard" のいずれかにしてください。
+※ 1回の所要時間は分単位の非負整数、難易度と目標への貢献度は各1〜5の整数で評価し、理由を200字以内で記載してください。EXPは指定しません。
 
 目標タイトル: ${input.title}
 ジャンル: ${CATEGORY_LABELS[input.category]}
@@ -203,8 +202,7 @@ ${answerSummary}
       "description": "やり方やポイント",
       "frequencyType": "daily",
       "dueDate": null,
-      "difficulty": "easy",
-      "expReward": 15
+      "evaluation": { "minutes": 5, "difficulty": 1, "contribution": 2, "reason": "準備の一歩" }
     }
   ]
 }
@@ -312,7 +310,7 @@ function buildLocalPlan(
   const isWeekend = dailyTime.includes("週末");
 
   const mainFreq = isWeekend ? "weekly" : "daily";
-  const mainDiff = isGentle ? "easy" : "normal";
+
 
   return {
     summary: `「${input.title}」を無理なく達成するため、確保できる時間（${dailyTime}）に合わせた段階的な計画を作成しました。下の項目はすべて自由に編集・削除・追加できます。`,
@@ -338,8 +336,7 @@ function buildLocalPlan(
         description: "最初のハードルを下げるための準備タスクです。",
         frequencyType: "once",
         dueDate: null,
-        difficulty: "easy",
-        expReward: resolveDefaultExp("easy"),
+        evaluation: { minutes: 5, difficulty: 1, contribution: 2, reason: "取り組みを始めるための準備" },
       },
       {
         tempId: "task_2",
@@ -350,8 +347,7 @@ function buildLocalPlan(
         description: "完璧を目指さず、まずは時間分だけ手を動かすのがポイントです。",
         frequencyType: mainFreq,
         dueDate: null,
-        difficulty: mainDiff,
-        expReward: resolveDefaultExp(mainDiff),
+        evaluation: { minutes: isGentle ? 10 : 15, difficulty: isGentle ? 2 : 3, contribution: 4, reason: "目標に直結する練習" },
       },
       {
         tempId: "task_3",
@@ -360,8 +356,7 @@ function buildLocalPlan(
         description: "できたこと・気づいたことを記録して次の行動につなげます。",
         frequencyType: "daily",
         dueDate: null,
-        difficulty: "easy",
-        expReward: resolveDefaultExp("easy"),
+        evaluation: { minutes: 3, difficulty: 1, contribution: 2, reason: "短い振り返り" },
       },
       {
         tempId: "task_4",
@@ -370,8 +365,7 @@ function buildLocalPlan(
         description: "負担が大きければタスクを小さく調整しましょう。",
         frequencyType: "weekly",
         dueDate: null,
-        difficulty: "normal",
-        expReward: resolveDefaultExp("normal"),
+        evaluation: { minutes: 15, difficulty: 3, contribution: 3, reason: "週ごとの計画調整" },
       },
     ],
     source: "local-fallback",

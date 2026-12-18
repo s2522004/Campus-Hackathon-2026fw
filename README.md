@@ -2,6 +2,15 @@
 
 目標達成に向けて AI が日々の小さなタスクを提案し、タスク達成で経験値（EXP）を獲得できる目標達成支援 Web アプリケーションの MVP 構成です。
 
+## 2026-12-18 更新 · P3-A タスク評価とレベル（F03・成長基盤）
+
+- 手動登録、習慣、AI計画の確認画面では、EXPを直接入力せず、所要時間・難易度・貢献度（習慣は重要度）から1回分の報酬を表示します。手動の初期値は15分・3・3です。評価理由は任意です。計算式と警告条件は [資料03](docs/03_ALGORITHMS.md) に従います。
+- 15分・難易度3・貢献度4で60 EXPです。提案時からの大幅な変更は警告を表示し、本人が調整した内容を保存できます。旧タスクは「新ルールで再評価」を選んで保存するまで従来の報酬を保持します。過去の報酬と累積EXPは変更しません。同じ枠の再達成は最初の報酬を使います。
+- 新しいレベル式を既存の累積EXPにも適用するため、表示レベルが下がる場合があります。200 EXPでLv.2、450 EXPでLv.3、92,200 EXPでLv.100です。上限以降も累積EXPを保存します。従来のアバター表示は目標達成率で決まります。
+- ログイン時は `POST /api/tasks/record` が本人の保存済み評価とサーバー時刻で完了・取消を判定し、更新番号を条件に `account_state` を保存します。新規記録には評価と計算ルールの版が残ります。ローカルデモは同じ計算を端末上で行います。SQLと環境変数の追加はありません。
+- 現状は本人がSupabaseの `account_state` を直接変更できます。API以外の書き込みを含めた不正防止、`user_growth` と報酬台帳の同期、タスクによるCoin付与は未実装です。公開前にDB側の権限と保存処理を移行してください。
+- `npm test` で配点・レベル境界・アバター用モックの一致を、`npm run test:auth` で模擬Supabaseを使った報酬指定の拒否・再送・同時更新・取消を検証します。
+
 ## 2026-12-17 更新 · P2-C 完了・取り消し・休息（F03）
 
 - ホーム、目標詳細、習慣の共通ダイアログで完了を確認します。タスク編集で「数値で達成を確認する」を選ぶと、目標値・単位・以上／以下／ちょうどを設定できます。条件を満たす実績のみ記録します。例として20分以上なら19分は登録できず、20分は登録できます。
@@ -64,7 +73,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 
 ### ドメインロジック（フレームワーク非依存・拡張しやすい設計）
 - `src/domain/types.ts`: アプリ全体で使う型定義（`UserProfile`, `AvatarConfig`, `Goal`, `Milestone`, `Task`, `TaskLog`, `ExpLog`, AI ドラフト型など）
-- `src/domain/progression/rules.ts`: **経験値（EXP）・レベル・アバター進化ルールの設定ファイル**。`PROGRESSION_CONFIG` と算出関数（`calculateLevelProgress`, `getEvolutionStage`, `resolveDefaultExp`）を集約し、後から数値や進化段階を容易に変更可能
+- `src/domain/progression/rules.ts`: **経験値（EXP）・レベル・アバター進化ルールの設定ファイル**。`PROGRESSION_CONFIG` と算出関数（`calculateLevelProgress`, `getEvolutionStage`, `growthLevel`）を集約し、後から数値や進化段階を容易に変更可能
 - `src/domain/tasks/schedule.ts`: 日付・週キー生成、`daily` / `weekly` / `once` / `deadline` の達成判定、および「今日やること」抽出ロジック
 
 ### インフラ・状態管理・AI 連携
@@ -84,7 +93,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 - `src/components/avatar/AvatarCanvas.tsx`: Three.js WebGL 描画、ドラッグ回転、アイドルアニメーション、タスク達成時のジャンプ演出を担うクライアントコンポーネント
 - `src/components/avatar/AvatarCustomizerModal.tsx`: ユーザー自身に似せてアバターの外見・ニックネームを編集できるモーダル UI
 - `src/components/goals/GoalPlanWizard.tsx`: 3ステップの AI 目標作成ウィザード（1. 最小限の入力 → 2. AI への回答 → 3. **ユーザーが編集・追加・削除・承認**）
-- `src/components/tasks/TaskFormModal.tsx`: タスクの手動追加・編集用モーダル（毎日/毎週/単発/期限付き、難易度、EXP 設定）
+- `src/components/tasks/TaskFormModal.tsx`: タスクの手動追加・編集用モーダル（毎日/毎週/単発/期限付き、評価入力、EXP プレビュー）
 
 ### 画面ページ（App Router）
 - `src/app/globals.css`: Tailwind CSS 読み込みと基本スタイル

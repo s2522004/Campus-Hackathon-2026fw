@@ -10,6 +10,7 @@ import type {
   TaskLog,
 } from "@/domain/types";
 import { available, canUndo, meetsTarget } from "../../domain/tasks/records";
+import { evaluatedFields, evaluationVersion, taskReward } from "../../domain/progression/evaluation";
 import { scheduledSlots } from "../../domain/tasks/schedule";
 
 export const avatarDemo = process.env.NODE_ENV === "development" &&
@@ -121,7 +122,7 @@ export function createAvatarDemoSnapshot(): AppDataSnapshot {
   const template = data.tasks[0];
   // Legacy demo: stage thresholds at 3, 5 and 8 of 9 tasks.
   const rewards = [15, 30, 95, 270, 270, 320, 320, 320, 320];
-  const labels = ["通常の達成", "レベルアップ", "進化 ②", "トレーニング", "進化 ③",
+  const labels = ["通常の達成", "トレーニング", "進化 ②", "レベルアップ", "進化 ③",
     "チャレンジ 1", "チャレンジ 2", "進化 ④", "全件達成"];
   data.tasks = rewards.map((expReward, i) => ({
     ...template, id: createId("task"), milestoneId: null,
@@ -243,8 +244,8 @@ export function applyApprovedGoalPlan(
     description: t.description.trim(),
     frequencyType: t.frequencyType,
     dueDate: t.dueDate || null,
-    difficulty: t.difficulty,
-    expReward: Math.max(0, Math.round(t.expReward)),
+    ...evaluatedFields(t.evaluation),
+    proposedEvaluation: t.proposedEvaluation,
     isActive: true,
     createdAt: now,
     updatedAt: now,
@@ -268,14 +269,15 @@ export function toggleTaskCompletionInSnapshot(
   taskId: string,
   referenceDate: Date = new Date(),
   slotKey?: string,
-  command?: { operationId: string; action: "complete" | "undo"; actual?: number; logId?: string }
+  command?: { operationId: string; action: "complete" | "undo"; actual?: number; logId?: string; timeZone?: string },
+  calendarDate = referenceDate
 ): {
   nextSnapshot: AppDataSnapshot;
   completedNow: boolean;
   expDelta: number;
 } {
   const task = snapshot.tasks.find((t) => t.id === taskId);
-  const slots = task ? scheduledSlots(task, referenceDate) : [];
+  const slots = task ? scheduledSlots(task, calendarDate) : [];
   const periodKey = slotKey ?? slots[0]?.key;
   const unchanged = { nextSnapshot: snapshot, completedNow: false, expDelta: 0 };
   if (!task || task.userId !== snapshot.profile.id ||
@@ -321,7 +323,7 @@ export function toggleTaskCompletionInSnapshot(
 
   if (command?.action === "undo" || (task.target && !meetsTarget(task.target, command?.actual))) return unchanged;
   const first = snapshot.expLogs.find(l => l.sourceId === task.id && l.periodKey === periodKey && l.sourceType === "task_complete");
-  const expEarned = first?.expDelta ?? task.expReward;
+  const expEarned = first?.expDelta ?? taskReward(task);
   if (!Number.isSafeInteger(expEarned) || expEarned < 0) return unchanged;
   const newLog: TaskLog = {
     id: createId("log"),
@@ -330,8 +332,10 @@ export function toggleTaskCompletionInSnapshot(
     periodKey,
     slotLabel: slots.find(s => s.key === periodKey)?.label || undefined,
     expEarned,
+    evaluation: first ? first.evaluation : task.evaluation,
+    ruleVersion: first?.ruleVersion ?? (first || !task.evaluation ? "legacy" : evaluationVersion),
     completedAt: now,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: command?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     target: task.target,
     actual: command?.actual,
   };
@@ -349,6 +353,7 @@ export function toggleTaskCompletionInSnapshot(
         id: createId("exp"),
         userId: snapshot.profile.id,
         sourceType: "task_complete",
+        evaluation: newLog.evaluation, ruleVersion: newLog.ruleVersion,
         operationId: command?.operationId, periodKey,
         sourceId: task.id,
         expDelta: expEarned,

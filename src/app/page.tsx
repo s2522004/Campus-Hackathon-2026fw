@@ -149,10 +149,10 @@ export default function HomePage() {
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-semibold text-slate-500">
-                    次のレベルまで
+                    {progress.remainingToNext === null ? "最高レベル" : "次のレベルまであと " + progress.remainingToNext + " EXP"}
                   </p>
                   <p className="text-sm font-bold text-indigo-600">
-                    {progress.currentLevelExp} / {progress.expRequiredForNextLevel} EXP
+                    {progress.nextLevelExp === null ? "MAX · 累計 " + progress.totalExp + " EXP" : progress.currentLevelExp + " / " + progress.nextLevelExp + " EXP"}
                   </p>
                 </div>
               </div>

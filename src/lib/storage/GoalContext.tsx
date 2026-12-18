@@ -1,5 +1,6 @@
 "use client";
 
+import { evaluatedFields, defaultEvaluation } from "@/domain/progression/evaluation";
 import { CompletionDialog } from "@/components/tasks/CompletionDialog";
 import { canUndo, setException, settleDays } from "@/domain/tasks/records";
 import { formatLocalDate, scheduledSlots } from "@/domain/tasks/schedule";
@@ -17,13 +18,13 @@ import type {
   AvatarConfig,
   Goal,
   Task,
-  TaskDifficulty,
+  TaskEvaluation,
+  TaskRecordCommand,
   TaskFrequencyType,
 } from "@/domain/types";
 import {
   calculateLevelProgress,
   type LevelProgress,
-  resolveDefaultExp,
 } from "@/domain/progression/rules";
 import {
   calculateEvolutionProgress,
@@ -90,8 +91,7 @@ interface GoalContextValue {
     description?: string;
     frequencyType: TaskFrequencyType;
     dueDate?: string | null;
-    difficulty: TaskDifficulty;
-    expReward?: number;
+    evaluation?: TaskEvaluation;
   }) => void;
   updateTask: (
     taskId: string,
@@ -103,8 +103,7 @@ interface GoalContextValue {
         | "milestoneId"
         | "target" | "schedule" | "frequencyType"
         | "dueDate"
-        | "difficulty"
-        | "expReward"
+        | "evaluation"
         | "isActive"
       >
     >
@@ -117,11 +116,12 @@ interface GoalContextValue {
 
 const GoalContext = createContext<GoalContextValue | null>(null);
 
-export function GoalProvider({ children, initial, onSave, saving = false }: {
+export function GoalProvider({ children, initial, onSave, onRecord, saving = false }: {
   saving?: boolean;
   children: React.ReactNode;
   initial?: AppDataSnapshot;
-  onSave?: (next: AppDataSnapshot, committed?: () => void) => void;
+  onSave?: (next: AppDataSnapshot) => void;
+  onRecord?: (command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) => void;
 }) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
     createInitialSnapshot()
@@ -258,8 +258,7 @@ export function GoalProvider({ children, initial, onSave, saving = false }: {
       description?: string;
       frequencyType: TaskFrequencyType;
       dueDate?: string | null;
-      difficulty: TaskDifficulty;
-      expReward?: number;
+      evaluation?: TaskEvaluation;
     }) => {
       if (params.goalId === null ? params.milestoneId : !canAssignTask(snapshot, params.goalId, params.milestoneId)) return;
       const now = new Date().toISOString();
@@ -275,8 +274,7 @@ export function GoalProvider({ children, initial, onSave, saving = false }: {
         description: params.description?.trim() ?? "",
         frequencyType: params.frequencyType,
         dueDate: params.dueDate ?? null,
-        difficulty: params.difficulty,
-        expReward: params.expReward ?? resolveDefaultExp(params.difficulty),
+        ...evaluatedFields(params.evaluation ?? defaultEvaluation),
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -301,8 +299,7 @@ export function GoalProvider({ children, initial, onSave, saving = false }: {
           | "milestoneId"
           | "target" | "schedule" | "frequencyType"
           | "dueDate"
-          | "difficulty"
-          | "expReward"
+          | "evaluation"
           | "isActive"
         >
       >
@@ -313,7 +310,7 @@ export function GoalProvider({ children, initial, onSave, saving = false }: {
       const next: AppDataSnapshot = {
         ...snapshot,
         tasks: snapshot.tasks.map((t) =>
-          t.id === taskId ? { ...t, ...patch, updatedAt: now } : t
+          t.id === taskId ? { ...t, ...patch, ...(patch.evaluation && evaluatedFields(patch.evaluation)), updatedAt: now } : t
         ),
       };
       persist(next);
@@ -358,20 +355,18 @@ export function GoalProvider({ children, initial, onSave, saving = false }: {
     }
     const prevProgress = calculateLevelProgress(snapshot.profile.totalExp);
     const prevStage = calculateEvolutionProgress(snapshot).currentStage;
-    const toggled = toggleTaskCompletionInSnapshot(snapshot, request.task.id, new Date(), request.key, {
+    const command: TaskRecordCommand = {
+      taskId: request.task.id, key: request.key, day: request.day,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       action: request.logId ? "undo" : "complete", operationId: request.operationId, logId: request.logId, actual,
-    });
-    if (toggled.nextSnapshot === snapshot) return;
-    const { completedNow, expDelta } = toggled;
-    // 進化段階は達成率で決まる。到達した段階を記録して、完了を取り消しても下がらないようにする
-    const nextStage = calculateEvolutionProgress(toggled.nextSnapshot).currentStage;
-    const nextSnapshot: AppDataSnapshot = {
-      ...toggled.nextSnapshot,
-      profile: { ...toggled.nextSnapshot.profile, highestStageId: nextStage.id },
     };
-
-    const committed = () => {
+    const committed = (nextSnapshot: AppDataSnapshot) => {
       setSnapshot(nextSnapshot);
+      const log = nextSnapshot.expLogs.find(l => l.operationId === command.operationId);
+      if (!log) return;
+      const completedNow = command.action === "complete";
+      const expDelta = log.expDelta;
+      const nextStage = calculateEvolutionProgress(nextSnapshot).currentStage;
       if (!completedNow) setCelebration(null);
 
       if (completedNow) {
@@ -405,8 +400,11 @@ export function GoalProvider({ children, initial, onSave, saving = false }: {
         }
       }
     };
-    if (onSave) onSave(nextSnapshot, committed);
-    else if (saveSnapshot(nextSnapshot)) committed();
+    if (onRecord) return onRecord(command, committed);
+    const { nextSnapshot } = toggleTaskCompletionInSnapshot(snapshot, command.taskId, new Date(), command.key, command);
+    if (nextSnapshot === snapshot) return;
+    nextSnapshot.profile.highestStageId = calculateEvolutionProgress(nextSnapshot).currentStage.id;
+    if (saveSnapshot(nextSnapshot)) committed(nextSnapshot);
     else window.alert("保存できませんでした。端末の空き容量を確認してください。");
   }
 

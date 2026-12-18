@@ -1,5 +1,3 @@
-import type { TaskDifficulty } from "@/domain/types";
-
 /**
  * 経験値・レベル・アバター進化ルールの定義ファイル。
  *
@@ -31,11 +29,6 @@ export interface EvolutionStageDefinition {
 }
 
 export interface ProgressionConfig {
-  /** 難易度ごとのデフォルト獲得EXP（ユーザーがタスクごとに上書きすることも可能） */
-  defaultExpByDifficulty: Record<TaskDifficulty, number>;
-  /** レベル n -> n+1 に必要なEXPを計算するベース値（例: 60 + (level - 1) * 40） */
-  baseExpPerLevel: number;
-  expStepPerLevel: number;
   /** 進化段階の定義リスト（minLevel の昇順） */
   evolutionStages: EvolutionStageDefinition[];
 }
@@ -47,13 +40,6 @@ export const ACHIEVEMENT_RULES = {
 } as const;
 
 export const PROGRESSION_CONFIG: ProgressionConfig = {
-  defaultExpByDifficulty: {
-    easy: 15,
-    normal: 30,
-    hard: 50,
-  },
-  baseExpPerLevel: 60,
-  expStepPerLevel: 40,
   evolutionStages: [
     {
       id: "seedling",
@@ -126,57 +112,21 @@ export const PROGRESSION_CONFIG: ProgressionConfig = {
   ],
 };
 
-export interface LevelProgress {
-  level: number;
-  totalExp: number;
-  currentLevelExp: number;
-  expRequiredForNextLevel: number;
+export type LevelProgress = ReturnType<typeof growthLevel> & {
   progressPercent: number;
   currentStage: EvolutionStageDefinition;
   nextStage: EvolutionStageDefinition | null;
-}
+};
 
-/**
- * 指定レベルから次のレベルへ上がるのに必要なEXPを返す
- */
-export function getExpRequiredForLevel(
-  level: number,
-  config: ProgressionConfig = PROGRESSION_CONFIG
-): number {
-  return config.baseExpPerLevel + Math.max(0, level - 1) * config.expStepPerLevel;
-}
-
-/**
- * 合計EXPから現在レベル・進化段階・進捗率を算出する
- */
-export function calculateLevelProgress(
-  totalExp: number,
-  config: ProgressionConfig = PROGRESSION_CONFIG
-): LevelProgress {
-  const safeExp = Math.max(0, Math.floor(totalExp));
-  let level = 1;
-  let remainingExp = safeExp;
-
-  while (true) {
-    const needed = getExpRequiredForLevel(level, config);
-    if (remainingExp < needed) {
-      const currentStage = getEvolutionStage(level, config);
-      const nextStage =
-        config.evolutionStages.find((s) => s.minLevel > currentStage.minLevel) ?? null;
-
-      return {
-        level,
-        totalExp: safeExp,
-        currentLevelExp: remainingExp,
-        expRequiredForNextLevel: needed,
-        progressPercent: Math.min(100, Math.round((remainingExp / needed) * 100)),
-        currentStage,
-        nextStage,
-      };
-    }
-    remainingExp -= needed;
-    level += 1;
-  }
+export function calculateLevelProgress(totalExp: number, config = PROGRESSION_CONFIG): LevelProgress {
+  const result = growthLevel(totalExp);
+  const currentStage = getEvolutionStage(result.level, config);
+  return {
+    ...result,
+    progressPercent: result.nextLevelExp === null ? 100 : Math.floor(100 * result.currentLevelExp / result.nextLevelExp),
+    currentStage,
+    nextStage: config.evolutionStages.find(s => s.minLevel > currentStage.minLevel) ?? null,
+  };
 }
 
 /**
@@ -196,12 +146,16 @@ export function getEvolutionStage(
   return matched;
 }
 
-/**
- * 難易度に応じたデフォルトEXPを返す
- */
-export function resolveDefaultExp(
-  difficulty: TaskDifficulty,
-  config: ProgressionConfig = PROGRESSION_CONFIG
-): number {
-  return config.defaultExpByDifficulty[difficulty] ?? config.defaultExpByDifficulty.normal;
+/** 資料03とアバター契約に共通のレベル進捗。余剰EXPは上限後も保持する。 */
+export function growthLevel(totalExp: number) {
+  if (!Number.isSafeInteger(totalExp) || totalExp < 0) throw new Error("INVALID_TOTAL_EXP");
+  let currentLevelExp = totalExp;
+  for (let level = 1; level < 100; level++) {
+    const nextLevelExp = Math.min(200 + 50 * (level - 1), 1000);
+    if (currentLevelExp < nextLevelExp) {
+      return { totalExp, level, currentLevelExp, nextLevelExp, remainingToNext: nextLevelExp - currentLevelExp };
+    }
+    currentLevelExp -= nextLevelExp;
+  }
+  return { totalExp, level: 100, currentLevelExp: 0, nextLevelExp: null, remainingToNext: null };
 }

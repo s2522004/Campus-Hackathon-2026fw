@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getSupabaseClient, localDemo } from "@/lib/supabase/client";
 import { loadAccount, saveAccount } from "@/lib/supabase/account";
-import type { AppDataSnapshot } from "@/domain/types";
+import type { AppDataSnapshot, TaskRecordCommand } from "@/domain/types";
 import { acceptsUser } from "@/lib/supabase/authPolicy";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { EvolutionCelebrationHost } from "@/components/avatar/EvolutionCelebrationHost";
@@ -20,6 +20,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
   const [status, setStatus] = useState<"ready" | "saving" | "failed" | "conflict">("ready");
   const [message, setMessage] = useState("");
   const saving = useRef(false);
+  const retryRecord = useRef<(() => void) | null>(null);
   const pending = useRef<AppDataSnapshot | null>(null);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
 
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
-      if (pending.current) {
+      if (pending.current || retryRecord.current) {
         event.preventDefault();
         event.returnValue = true;
       }
@@ -46,9 +47,34 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
-  const afterSave = useRef<(() => void) | undefined>(undefined);
-  async function save(next: AppDataSnapshot, committed?: () => void) {
-    if (committed) afterSave.current = committed;
+  async function record(command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) {
+    if (saving.current) return;
+    saving.current = true;
+    retryRecord.current = () => record(command, committed);
+    setStatus("saving");
+    try {
+      const response = await fetch("/api/tasks/record", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...command, revision: revision.current }),
+      });
+      if (!response.ok) {
+        setStatus(response.status < 500 ? "conflict" : "failed");
+        return;
+      }
+      const result = await response.json();
+      if (result.snapshot?.profile?.id !== id) throw new Error("ACCOUNT_CHANGED");
+      revision.current = result.revision;
+      retryRecord.current = null;
+      committed(result.snapshot);
+      setStatus("ready");
+    } catch {
+      setStatus("failed");
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function save(next: AppDataSnapshot) {
     pending.current = next;
     if (saving.current) return;
     saving.current = true;
@@ -60,9 +86,6 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         revision.current = await saveAccount(current, revision.current);
         if (pending.current === current) pending.current = null;
       }
-      const notify = afterSave.current;
-      afterSave.current = undefined;
-      notify?.();
       setStatus("ready");
     } catch (error) {
       setStatus(error instanceof Error && error.message === "conflict" ? "conflict" : "failed");
@@ -80,15 +103,15 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         {status === "saving" && "保存中…"}
         {status === "failed" && <>
           変更を保存できませんでした。
-          <button className="underline" onClick={() => save(pending.current!)}>再試行</button>
+          <button className="underline" onClick={() => retryRecord.current ? retryRecord.current() : save(pending.current!)}>再試行</button>
         </>}
-        {status === "conflict" && "別の更新が保存されています。再読み込みすると未保存の変更は失われます。"}
+        {status === "conflict" && "記録を確定できませんでした。最新の予定とログイン状態を確認してください。再読み込みすると未保存の変更は失われます。"}
         {(status === "conflict" || (!initial && message)) &&
           <button className="underline" onClick={() => location.reload()}>再読み込み</button>}
         <LogoutButton disabled={status !== "ready"} />
       </div>
       {initial && <div inert={status !== "ready"}>
-        <GoalProvider initial={initial} onSave={save} saving={status !== "ready"}>{children}</GoalProvider>
+        <GoalProvider initial={initial} onSave={save} onRecord={record} saving={status !== "ready"}>{children}</GoalProvider>
       </div>}
     </>
   );
