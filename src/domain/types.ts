@@ -107,6 +107,8 @@ export interface Task {
   kind?: "goal" | "habit";
   goalId: string | null;
   schedule?: RepeatSchedule;
+  pendingFrequency?: { from: string; removeDay: number | null };
+  frequencyHistory?: { before: string; rule: RepeatSchedule }[];
   deletedAt?: string;
   milestoneId: string | null;
   userId: string;
@@ -194,6 +196,7 @@ export interface AiProposedPlan {
 
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
+  weeklyReports?: Record<string, import("./progression/weeklyReport").WeeklyReport>;
   conditionState?: import("./progression/conditions").ConditionState;
   streakState?: import("./progression/streak").StreakState;
   checkedThrough?: string;

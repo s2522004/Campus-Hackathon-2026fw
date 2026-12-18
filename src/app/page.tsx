@@ -244,6 +244,7 @@ export default function HomePage() {
               </Link>
             </div>
 
+            <Link href="/coach" className="mb-3 block rounded-xl bg-indigo-50 p-3 text-sm font-semibold text-indigo-800">パートナーに相談する →</Link>
             <Link href="/habits" className="mb-4 block rounded-xl bg-teal-50 p-3 text-sm font-semibold text-teal-800">日常習慣の登録・管理と達成履歴 →</Link>
             {exceptions.length > 0 && <section className="mb-4 rounded-xl bg-slate-50 p-3 text-sm">
               <h3 className="font-semibold">今日お休みする予定</h3>

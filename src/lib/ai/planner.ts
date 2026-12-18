@@ -1,3 +1,7 @@
+import { coachOutput, localCoach, restrictedTopic, type CoachInput } from "./coach";
+import { localReport, weeklyText, type WeeklyInput } from "../../domain/progression/weeklyReport";
+import { frequencyOutput, localFrequency, type FrequencyInput } from "../../domain/tasks/frequencyReview";
+import { localReview, reviewOutput, type ReviewInput } from "../../domain/tasks/review";
 import { geminiPlan } from "./geminiPlan";
 import { unsafeGoalText } from "./goalSafety";
 import { localActivity } from "./taskSuggestions";
@@ -130,7 +134,7 @@ export function configuredGoalProvider(): "gemini" | "openai" | null {
   return provider;
 }
 
-async function callConfiguredLlm(input: GoalInput, instructions: string, values: object, plan = false) {
+async function callConfiguredLlm(input: Pick<GoalInput, "externalProvider">, instructions: string, values: object, plan = false) {
   const provider = configuredGoalProvider();
   if (!input.externalProvider) return null;
   if (!provider || input.externalProvider !== provider) throw new GenerationFailure("外部AIの設定が変わったため送信を中止しました。");
@@ -452,4 +456,95 @@ function buildLocalPlan(
     ],
     source: "local-fallback",
   };
+}
+
+export async function generateReview(input: ReviewInput) {
+  const local = { source: "local-fallback", suggestion: localReview(input) };
+  if (!input.externalProvider || !input.missed) return local;
+  const { externalProvider, ...numbers } = input;
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+昨日まで7日間の完了数done、未達成数missed、1回の所要分minutes、難易度difficulty、
+今日から7日間の残り予定分goalMinutesと他の目標の予定分otherMinutesを参照してください。
+負担を軽くするため所要分と難易度の一方または両方を下げてください。増やさないでください。
+所要分は正の整数（元が0なら0）、難易度は整数1〜5です。予定の頻度は維持します。
+日本語で集計に基づく短い理由と小さく試せる工夫を200字以内にまとめてください。
+タスク内容は推測せず、JSON {"minutes":5,"difficulty":1,"reason":"理由"} の形式だけを返します。`, numbers);
+    if (!result) return local;
+    const parsed = reviewOutput(input).safeParse(parseJsonFromLlmText(result.text));
+    if (!parsed.success || unsafeGoalText(parsed.data.reason)) {
+      throw new GenerationFailure("提案の形式または安全確認に問題がありました。");
+    }
+    return { source: result.provider, suggestion: parsed.data };
+  } catch (error) {
+    return { ...local, fallbackReason: fallbackReason(error) };
+  }
+}
+
+export async function generateFrequencyReview(input: FrequencyInput) {
+  const local = { source: "local-fallback", suggestion: localFrequency(input) };
+  const { externalProvider, ...stats } = input;
+  if (!externalProvider) return local;
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+昨日までの7日間の達成数done・未達成数missedと現在の予定を参考に、週の負担を軽くします。
+dailyならdaysにある曜日番号（日曜0〜土曜6）から未達成の多い曜日を1つ選びます。
+weeklyなら曜日指定せず週の回数を1回減らすためremoveDayはnullにします。
+JSON {"removeDay":曜日番号またはnull,"reason":"集計に基づく日本語の理由を200字以内"} のみ返してください。
+所要時間、難易度は変えず、タスク内容は推測しないでください。`, stats);
+    if (!result) return local;
+    const parsed = frequencyOutput(input).safeParse(parseJsonFromLlmText(result.text));
+    if (!parsed.success || unsafeGoalText(parsed.data.reason)) throw new GenerationFailure("提案を確認できませんでした。");
+    return { source: result.provider, suggestion: parsed.data };
+  } catch (error) {
+    return { ...local, fallbackReason: fallbackReason(error) };
+  }
+}
+
+export async function generateWeeklyReport(input: WeeklyInput) {
+  const { week, previous, externalProvider } = input;
+  const local = { text: localReport(input), source: "local-fallback" };
+  if (!externalProvider || week.done + week.missed === 0) return local;
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+月曜から日曜の対象週weekと直前週previousの集計です。doneは達成数、missedは確定した未達成数、
+activeDaysは達成した日数です。休息・スキップは除外済み。記録のない週とは比較しないでください。
+達成を認め、責めずに短く振り返り、次に試せる小さな工夫を一つ提案してください。
+具体的なタスク、原因や体調は推測せず、数値は画面で表示するため本文に書かないでください。
+日本語で各300文字以内、JSON {"reflection":"振り返り","nextStep":"次の一歩"} のみ返してください。`,
+    { week, previous });
+    if (!result) return local;
+    const parsed = weeklyText.safeParse(parseJsonFromLlmText(result.text));
+    if (!parsed.success || unsafeGoalText(JSON.stringify(parsed.data))) {
+      throw new GenerationFailure("週間レポートの形式または安全確認に問題がありました。");
+    }
+    return { text: parsed.data, source: result.provider };
+  } catch (error) {
+    return { ...local, fallbackReason: fallbackReason(error) };
+  }
+}
+
+export async function generateCoach(input: CoachInput) {
+  const { message, previous, externalProvider } = input;
+  const fallback = { source: "local", reply: localCoach(message) };
+  if ([message, previous?.message, previous?.reply].some(value => value && restrictedTopic(value))) {
+    return { ...fallback, notice: "安全確認のため外部AIへの送信を止めました。" };
+  }
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+あなたは目標達成を支える親しみやすい動物のパートナーです。previousは任意の直前の1往復です。
+messageの目標・習慣・時間管理の相談に日本語で共感し、無理のない具体的な一歩を提案してください。
+相談外の依頼は目標の話題に戻し、医療・食事制限・金融などの専門的な指示は避けてください。
+記録閲覧、タスク変更、報酬操作はできません。実行したと主張しないでください。
+JSON {"reply":"回答"} のみ。回答は600文字以内のプレーンテキスト。`, { message, previous });
+    if (result) {
+      const parsed = coachOutput.safeParse(parseJsonFromLlmText(result.text));
+      if (parsed.success && !restrictedTopic(parsed.data.reply)) {
+        return { source: result.provider, reply: parsed.data.reply };
+      }
+    }
+  } catch {
+    // Never echo provider errors or conversation contents.
+  }
+  return { ...fallback, notice: "外部AIの回答を利用できないため、定型のヒントを表示します。" };
 }

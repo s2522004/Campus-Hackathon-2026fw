@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { GoalWorkload } from "@/components/goals/GoalWorkload";
 import { GoalList } from "@/components/goals/GoalList";
 
 export default function GoalsPage() {
@@ -18,6 +19,7 @@ export default function GoalsPage() {
           {label}
         </button>)}
     </div>
+    {!archived && <GoalWorkload />}
     <GoalList archived={archived} />
   </section>;
 }

@@ -158,6 +158,9 @@ export function TaskFormModal({
 
           </div>
 
+          {initialTask?.pendingFrequency && <p className="text-xs text-amber-800">
+            頻度変更を予約中です。ここで予定を変更して保存すると予約が取り消されます。
+          </p>}
           {(frequencyType === "daily" || frequencyType === "weekly") && (
             <fieldset className="space-y-3 rounded-xl bg-indigo-50/60 p-3 text-xs font-semibold text-slate-700">
               <div className="grid grid-cols-2 gap-2">
