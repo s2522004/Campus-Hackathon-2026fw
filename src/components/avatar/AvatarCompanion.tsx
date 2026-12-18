@@ -12,13 +12,19 @@ import { useAvatarReactionSource } from "@/lib/avatar/useAvatarReaction";
 const REACTION_MS = 6000;
 
 /**
- * アバターに重ねて表示する「応援ひとこと」の吹き出しと、達成時の「+15 EXP」。
- * 親要素に relative を付け、その中（アバター表示の上）に置く。
+ * 「応援ひとこと」の吹き出しと、達成時の「+15 EXP」。親要素に relative を付け、その中に置く。
+ *  - placement="above"：アバター表示の上に吹き出し用の場所（2行分）を取って置く。アバターの頭と重ならない。
+ *                       アバター表示より前に置くこと
+ *  - placement="overlay"：アバター表示に重ねて置く（位置は className で指定）
+ * 「+15 EXP」はどちらでもアバター表示に重ねて浮かべる。
  *  - ふだん：今の状況に合ったひとこと（吹き出しをタップすると次のひとことへ）
  *  - タスク完了・レベルアップ・進化の直後：それに反応したひとことを数秒出す
  *    （アバター連携で届いたイベントにも反応する。どちらに反応するかは useAvatarReactionSource）
  */
-export function AvatarCompanion({ className = "left-3 top-24" }: { className?: string } = {}) {
+export function AvatarCompanion({
+  className = "left-3 top-24",
+  placement = "overlay",
+}: { className?: string; placement?: "above" | "overlay" } = {}) {
   const { snapshot, evolution } = useGoalStore();
   const { growth } = useAvatarLink();
   const { local, linked } = useAvatarReactionSource();
@@ -65,24 +71,33 @@ export function AvatarCompanion({ className = "left-3 top-24" }: { className?: s
   const idleCheers = getIdleCheers(ctx);
   const text = active ? active.text : idleCheers[idleIndex % idleCheers.length];
 
+  const bubble = (
+    <button
+      type="button"
+      onClick={() => {
+        if (active) setExpiredId(active.id);
+        else setIdleIndex((i) => i + 1);
+      }}
+      aria-live="polite"
+      title="タップすると次のひとこと"
+      className={`${placement === "above" ? "relative max-w-full" : `absolute ${className} max-w-[55%]`} z-10 rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
+        active
+          ? "border-amber-200 bg-amber-50 text-amber-900"
+          : "border-slate-200 bg-white/90 text-slate-700 hover:bg-white"
+      }`}
+    >
+      {text}
+    </button>
+  );
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
-          if (active) setExpiredId(active.id);
-          else setIdleIndex((i) => i + 1);
-        }}
-        aria-live="polite"
-        title="タップすると次のひとこと"
-        className={`absolute ${className} z-10 max-w-[55%] rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
-          active
-            ? "border-amber-200 bg-amber-50 text-amber-900"
-            : "border-slate-200 bg-white/90 text-slate-700 hover:bg-white"
-        }`}
-      >
-        {text}
-      </button>
+      {placement === "above" ? (
+        // 2行分の高さを取っておき、ひとことが変わってもアバターが上下に動かないようにする
+        <div className="flex min-h-[3.75rem] items-end">{bubble}</div>
+      ) : (
+        bubble
+      )}
       {active && active.exp > 0 && <FloatingExp key={active.id} amount={active.exp} />}
     </>
   );
