@@ -9,6 +9,7 @@ import type { EvolutionStageDefinition } from "@/domain/progression/rules";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { useAvatarStudio } from "@/lib/storage/avatarStore";
 import { AvatarStage25D } from "@/components/avatar/AvatarStage25D";
+import { getUsableBodyImage } from "@/lib/avatar/useBodyImageGeneration";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarGrowthPanel } from "@/components/avatar/AvatarGrowthPanel";
 import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
@@ -47,6 +48,8 @@ export default function AvatarPage() {
   const { avatarConfig } = snapshot.profile;
   const stage = (devStageId && getSortedStages().find((s) => s.id === devStageId)) || progress.currentStage;
   const stageImageUrl = studio.images[stage.id]?.dataUrl ?? createAvatarPlaceholderDataUrl(avatarConfig, stage);
+  // お部屋用の全身画像がこの段階の分まであれば、アバター表示も全身にする
+  const stageBodyImage = getUsableBodyImage(studio, stage.id);
 
   return (
     <div className="space-y-6">
@@ -72,7 +75,8 @@ export default function AvatarPage() {
               </Link>
             </div>
             <AvatarStage25D
-              imageUrl={stageImageUrl}
+              imageUrl={stageBodyImage?.dataUrl ?? stageImageUrl}
+              fullBody={Boolean(stageBodyImage)}
               stage={stage}
               heightClassName="h-80 sm:h-[28rem]"
               celebrationTrigger={avatarCelebration}
