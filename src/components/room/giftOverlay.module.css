@@ -1,0 +1,280 @@
+/* レベルアップのプレゼント箱（GiftOverlay） */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  /* 進化演出（60）より下。進化と同時のときは進化演出を閉じると見える */
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1.5rem;
+  background: radial-gradient(circle at 50% 45%, rgba(79, 70, 229, 0.55), rgba(15, 23, 42, 0.88) 70%);
+  backdrop-filter: blur(4px);
+  animation: fadeIn 0.35s ease-out both;
+  color: white;
+  text-align: center;
+}
+
+.level {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 900;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.stage {
+  position: relative;
+  width: 300px;
+  height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 開けたときに後ろで回る光 */
+.rays {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 9999px;
+  background: repeating-conic-gradient(rgba(253, 230, 138, 0.35) 0deg 10deg, transparent 10deg 24deg);
+  mask-image: radial-gradient(circle, black 20%, transparent 65%);
+  opacity: 0;
+  transform: scale(0.4);
+}
+.raysOn {
+  animation: raysIn 0.6s ease-out 0.15s forwards, spin 14s linear infinite;
+}
+
+/* 箱 */
+.box {
+  position: relative;
+  width: 150px;
+  height: 140px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  animation: drop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both, wobble 1.6s ease-in-out 0.8s infinite;
+}
+.box:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 8px;
+  border-radius: 16px;
+}
+.boxOpened {
+  cursor: default;
+  animation: boxAway 0.5s ease-in 0.55s forwards;
+}
+
+.body {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 96px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fb7185, #e11d48);
+  box-shadow: inset 0 -10px 0 rgba(0, 0, 0, 0.12), 0 12px 24px rgba(0, 0, 0, 0.3);
+}
+/* 縦のリボン */
+.body::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+}
+
+.lid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fda4af, #f43f5e);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
+}
+.lid::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #fef08a, #fbbf24);
+}
+.boxOpened .lid {
+  animation: lidOff 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+/* リボンの輪 */
+.loop {
+  position: absolute;
+  top: -24px;
+  width: 34px;
+  height: 28px;
+  border: 7px solid #fbbf24;
+  border-radius: 50% 50% 40% 40%;
+}
+.loopLeft {
+  left: calc(50% - 36px);
+  transform: rotate(-28deg);
+}
+.loopRight {
+  right: calc(50% - 36px);
+  transform: rotate(28deg);
+}
+
+/* 紙吹雪 */
+.confetti {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti 1.1s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+
+/* 届いた家具 */
+.items {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 140px;
+  padding: 1rem 0.75rem;
+  border-radius: 1.25rem;
+  background: white;
+  color: #0f172a;
+  box-shadow: 0 0 0 4px rgba(253, 230, 138, 0.8), 0 18px 40px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  animation: pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s forwards;
+}
+.emoji {
+  font-size: 3.25rem;
+  line-height: 1;
+}
+.name {
+  margin-top: 0.5rem;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.desc {
+  margin-top: 0.25rem;
+  font-size: 0.7rem;
+  color: #64748b;
+}
+
+.hint {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e0e7ff;
+  animation: blink 1.6s ease-in-out infinite;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  opacity: 0;
+  animation: fadeIn 0.4s ease-out 0.9s forwards;
+}
+.primary,
+.secondary {
+  border-radius: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.primary {
+  background: #fbbf24;
+  color: #451a03;
+}
+.primary:hover {
+  background: #f59e0b;
+}
+.secondary {
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+}
+.secondary:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes drop {
+  from { transform: translateY(-160px) scale(0.6); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes wobble {
+  0%, 60%, 100% { transform: rotate(0); }
+  68% { transform: rotate(-7deg) scale(1.03); }
+  76% { transform: rotate(6deg) scale(1.03); }
+  84% { transform: rotate(-4deg); }
+  92% { transform: rotate(2deg); }
+}
+@keyframes lidOff {
+  to { transform: translate(40px, -170px) rotate(30deg); opacity: 0; }
+}
+@keyframes boxAway {
+  to { transform: translateY(30px) scale(0.7); opacity: 0; }
+}
+@keyframes raysIn {
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes spin {
+  to { rotate: 360deg; }
+}
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 60px)) rotate(var(--rot)); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.3) translateY(30px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* 動きを減らす設定の人には、動きなしですぐ結果を見せる */
+@media (prefers-reduced-motion: reduce) {
+  .overlay *,
+  .overlay {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -93,6 +93,12 @@ export function saveStageImage(image: AvatarStageImage): void {
   commit({ ...current, images: { ...current.images, [image.stageId]: image } });
 }
 
+/** お部屋用の全身ちびキャラ画像を保存する */
+export function saveBodyImage(image: AvatarStageImage): void {
+  const current = getSnapshot();
+  commit({ ...current, bodyImages: { ...(current.bodyImages ?? {}), [image.stageId]: image } });
+}
+
 export function clearStageImages(): void {
   commit({ ...getSnapshot(), images: {} });
 }

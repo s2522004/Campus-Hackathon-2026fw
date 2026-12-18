@@ -14,7 +14,7 @@ const REACTION_MS = 6000;
  *  - ふだん：今の状況に合ったひとこと（吹き出しをタップすると次のひとことへ）
  *  - タスク完了・レベルアップ・進化の直後：それに反応したひとことを数秒出す
  */
-export function AvatarCompanion() {
+export function AvatarCompanion({ className = "left-3 top-24" }: { className?: string } = {}) {
   const { snapshot, evolution, celebration } = useGoalStore();
   const [idleIndex, setIdleIndex] = useState(0);
   // この画面を開く前のお祝いには反応しない
@@ -59,7 +59,7 @@ export function AvatarCompanion() {
         }}
         aria-live="polite"
         title="タップすると次のひとこと"
-        className={`absolute left-3 top-24 z-10 max-w-[55%] rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
+        className={`absolute ${className} z-10 max-w-[55%] rounded-2xl rounded-bl-sm border px-3 py-2 text-left text-xs font-semibold leading-relaxed shadow-sm transition-colors sm:text-[13px] ${
           activeCelebration
             ? "border-amber-200 bg-amber-50 text-amber-900"
             : "border-slate-200 bg-white/90 text-slate-700 hover:bg-white"
