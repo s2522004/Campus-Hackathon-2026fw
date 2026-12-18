@@ -1,4 +1,6 @@
-"use client";
+import { configuredGoalProvider } from "@/lib/ai/planner";
+
+export const dynamic = "force-dynamic";
 
 import React from "react";
 import Link from "next/link";
@@ -18,7 +20,7 @@ export default function NewGoalPage() {
         </Link>
       </div>
 
-      <GoalPlanWizard />
+      <GoalPlanWizard provider={configuredGoalProvider()} />
     </div>
   );
 }

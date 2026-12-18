@@ -41,7 +41,10 @@ const CATEGORIES: { value: GoalCategory; label: string }[] = [
 
 type WizardStep = 1 | 2 | 3;
 
-export function GoalPlanWizard() {
+export function GoalPlanWizard({ provider }: { provider: "gemini" | "openai" | null }) {
+  const [consent, setConsent] = useState<typeof provider>(null);
+  const externalProvider = consent && consent === provider ? consent : undefined;
+  const providerName = provider === "gemini" ? "Google Gemini" : "OpenAI";
   const router = useRouter();
   const { saveGoalPlan, isHydrated } = useGoalStore();
 
@@ -60,7 +63,10 @@ export function GoalPlanWizard() {
   // Step 2: AIからの追加質問
   const [questions, setQuestions] = useState<AiFollowUpQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [aiSource, setAiSource] = useState<string>("");
+  const [questionSource, setQuestionSource] = useState("");
+  const [questionReason, setQuestionReason] = useState("");
+  const [planSource, setPlanSource] = useState("");
+  const [planReason, setPlanReason] = useState("");
 
   // Step 3: ユーザーが編集・承認する計画ドラフト
   const [planSummary, setPlanSummary] = useState("");
@@ -107,13 +113,14 @@ export function GoalPlanWizard() {
           title: title.trim(),
           category,
           deadline: deadline || null,
-          description: description.trim(),
+          externalProvider,
         }),
       });
       if (!res.ok) throw new Error("AI質問の取得に失敗しました");
       const data = await res.json();
       setQuestions(data.questions ?? []);
-      setAiSource(data.source ?? "local-fallback");
+      setQuestionSource(data.source ?? "local-fallback");
+      setQuestionReason(data.fallbackReason ?? "");
 
       // selectタイプの初期値補助
       const initialAnswers: Record<string, string> = {};
@@ -143,7 +150,7 @@ export function GoalPlanWizard() {
           title: title.trim(),
           category,
           deadline: deadline || null,
-          description: description.trim(),
+          externalProvider,
           answers,
           questionLabels: Object.fromEntries(questions.map(q => [q.id, q.question])),
           criterion: criterion.trim(),
@@ -155,7 +162,8 @@ export function GoalPlanWizard() {
       setCoachingNote(data.coachingNote ?? "");
       setMilestones(data.milestones ?? []);
       setTasks((data.tasks ?? []).map(startTaskReview));
-      setAiSource(data.source ?? "local-fallback");
+      setPlanSource(data.source ?? "local-fallback");
+      setPlanReason(data.fallbackReason ?? "");
       setStep(3);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "エラーが発生しました");
@@ -269,7 +277,7 @@ export function GoalPlanWizard() {
               required
               maxLength={150}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={e => { setConsent(null); setAnswers({}); setTitle(e.target.value); }}
               placeholder="例：TOEIC 700点を取る / 英語で発表する / 毎日15分読書する"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none"
             />
@@ -282,7 +290,7 @@ export function GoalPlanWizard() {
               </label>
               <select
                 value={category}
-                onChange={e => { setCategory(e.target.value as GoalCategory); setAnswers({}); }}
+                onChange={e => { setConsent(null); setCategory(e.target.value as GoalCategory); setAnswers({}); }}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
               >
                 {CATEGORIES.map((c) => (
@@ -320,6 +328,17 @@ export function GoalPlanWizard() {
           </div>
 
           <GoalFields priority={priority} criterion={criterion} onPriority={setPriority} onCriterion={setCriterion} />
+          {provider ? (
+            <div className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-slate-700">
+              <label className="flex items-center gap-2 font-semibold">
+                <input type="checkbox" checked={!!externalProvider} disabled={isLoading}
+                  onChange={e => setConsent(e.target.checked ? provider : null)} />
+                この目標の質問・計画作成に{providerName}を使う
+              </label>
+              <p>質問作成時に目標名・ジャンル・期限を送ります。計画作成時には達成条件と回答した質問文・回答も送ります。補足メモとアカウント情報は送りません。</p>
+              <p>個人情報は入力しないでください。チェックを外すと外部送信なしで提案を作成します。</p>
+            </div>
+          ) : <p className="text-xs text-slate-600">ローカルで提案を作成します。外部AIへの送信はありません。</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <button type="submit" value="manual" disabled={isLoading || !title.trim()}
               className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
@@ -362,9 +381,17 @@ export function GoalPlanWizard() {
                 答えられる範囲で選んでください。未回答のままでも進めます。
               </p>
             </div>
-            <SourceBadge source={aiSource} />
+            <SourceBadge source={questionSource} />
           </div>
 
+          {externalProvider && (
+            <div className="rounded-xl bg-indigo-50 p-3 text-sm text-slate-700">
+              {questionReason && <p role="status">{questionReason}ローカルの質問を表示しています。</p>}
+              <p>計画作成時に{providerName}へ目標名・ジャンル・期限・達成条件・回答した質問文と回答を送ります。</p>
+              <button type="button" className="mt-2 underline" disabled={isLoading}
+                onClick={() => setConsent(null)}>以降は外部に送らずローカルで作成する</button>
+            </div>
+          )}
           <div className="space-y-4">
             {questions.map((q, idx) => (
               <div
@@ -449,10 +476,13 @@ export function GoalPlanWizard() {
                 まだ保存されていません。内容を調整し、承認すると目標とタスクをまとめて登録します。
               </p>
             </div>
-            <SourceBadge source={aiSource} />
+            <SourceBadge source={planSource} />
           </div>
 
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-4 text-sm text-slate-700">
+            {externalProvider && planSource === "local-fallback" && (
+              <p role="status" className="mb-2 text-amber-900">{planReason}ローカル案を表示しています。「質問に戻る」から回答を確認して再試行できます。</p>
+            )}
             <p className="font-semibold text-indigo-900">{planSummary}</p>
             {coachingNote && (
               <p className="mt-1.5 text-xs text-indigo-700">💡 {coachingNote}</p>
@@ -632,7 +662,7 @@ export function GoalPlanWizard() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <button type="button" className="text-sm text-slate-600 underline"
               onClick={() => {
-                setTasks([]); setMilestones([]); setErrorMsg(null); setStep(1);
+                setConsent(null); setTasks([]); setMilestones([]); setErrorMsg(null); setStep(1);
               }}>提案を破棄して目標入力に戻る</button>
             <button
               type="button"
