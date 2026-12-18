@@ -43,7 +43,7 @@ export function getCurrentPeriodKey(
 export function plannedSlots(task: Task, date = new Date()) {
   if (!task.isActive || task.deletedAt) return [];
   const day = formatLocalDate(date);
-  const rule = task.schedule;
+  const rule = task.frequencyHistory?.find(item => day < item.before)?.rule ?? task.schedule;
   const base = getCurrentPeriodKey(task.frequencyType, date);
   if (!rule || base === "once") return [{ key: base, label: "" }];
   if (day < rule.start || (rule.end && day > rule.end)) return [];

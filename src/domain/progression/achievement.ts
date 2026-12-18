@@ -82,14 +82,29 @@ export function calculateTaskAchievement(task: Task, goal: Goal, taskLogs: TaskL
     if (!(period > 0)) return 0;
     const rule = task.schedule;
     let planned = period;
-    if (task.frequencyType === "weekly") {
+    if (task.frequencyType === "weekly" || rule.weekdays) {
+      // Count the original slots before each change, even when the app reopened midweek.
       const mondayOffset = (start.getDay() + 6) % 7;
-      planned = Math.ceil((period + mondayOffset) / 7) * (rule.weeklyCount ?? 1);
-    } else if (rule.weekdays) {
-      planned = rule.weekdays.reduce((sum, day) => {
-        const offset = (day - start.getDay() + 7) % 7;
-        return sum + Math.ceil((period - offset) / 7);
-      }, 0);
+      const countUntil = (schedule: typeof rule, length: number) => {
+        if (length <= 0) return 0;
+        if (task.frequencyType === "weekly") {
+          return Math.ceil((length + mondayOffset) / 7) * (schedule.weeklyCount ?? 1);
+        }
+        return schedule.weekdays?.reduce((sum, day) => {
+          const offset = (day - start.getDay() + 7) % 7;
+          return sum + Math.ceil((length - offset) / 7);
+        }, 0) ?? length;
+      };
+      let from = 0;
+      planned = 0;
+      for (const history of task.frequencyHistory ?? []) {
+        let length = (Date.parse(history.before) - Date.parse(rule.start)) / DAY_MS;
+        if (task.frequencyType === "weekly") length -= (length + mondayOffset) % 7;
+        const until = Math.min(period, Math.max(from, length));
+        planned += countUntil(history.rule, until) - countUntil(history.rule, from);
+        from = until;
+      }
+      planned += countUntil(rule, period) - countUntil(rule, from);
     } else if (rule.interval) {
       planned = Math.ceil(period / rule.interval);
     } else if (rule.monthDay) {

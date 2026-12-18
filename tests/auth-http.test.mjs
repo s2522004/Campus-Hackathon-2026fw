@@ -148,6 +148,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/habits","/onboarding");
   await visit("/api/ai/plan",403);
   await visit("/api/ai/review",403);
+  await visit("/api/ai/review/frequency",403);
   assert.equal((await (await visit("/api/growth",403)).json()).code, "ONBOARDING_REQUIRED");
   complete = true;
   await visit("/onboarding","/");
@@ -159,6 +160,10 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   const stats = { minutes:30,difficulty:3,done:1,missed:2,goalMinutes:90,otherMinutes:60 };
   const review = await (await visit("/api/ai/review",200,stats)).json();
   assert.equal(review.suggestion.minutes,15);
+  const frequency = { done:1,missed:2,pattern:{ type:"weekly",count:3 } };
+  const advice = await (await visit("/api/ai/review/frequency",200,frequency)).json();
+  assert.equal(advice.suggestion.removeDay,null);
+  await visit("/api/ai/review/frequency",400,{ ...frequency, title:"private" });
   await visit("/api/ai/review",400,{ ...stats, taskId:"private" });
   assert.equal(account.revision,1);
   const goal = { title: "資格を取る", category: "certification" };

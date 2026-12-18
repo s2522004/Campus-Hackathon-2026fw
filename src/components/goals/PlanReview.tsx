@@ -1,5 +1,6 @@
 "use client";
 
+import { FrequencyReview } from "./FrequencyReview";
 import { useState } from "react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { available } from "@/domain/tasks/records";
@@ -91,6 +92,7 @@ function TaskReview({ task, provider }: { task: Task; provider: Provider }) {
         <p className="text-xs">繰り返しのみ。習慣・時間未設定の枠（{unknown}件）は除外</p>
       </div>
     </div>
+    <h4 className="font-semibold">所要時間・難易度の見直し</h4>
     {!missed ? <p>{localReview(input).reason}</p> : <>
       {provider && <label className="flex items-start gap-2 text-xs leading-5">
         <input type="checkbox" className="mt-1" checked={!!external} disabled={busy}
@@ -122,5 +124,6 @@ function TaskReview({ task, provider }: { task: Task; provider: Provider }) {
         }}>変更しない</button>
       </div>}
     {message && <p role="status">{message}</p>}
+    <FrequencyReview task={task} provider={provider} />
   </>;
 }

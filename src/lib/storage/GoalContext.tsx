@@ -1,5 +1,6 @@
 "use client";
 
+import { activateFrequencies, reserveFrequency } from "@/domain/tasks/frequencyReview";
 import { applyReview, type Suggestion } from "@/domain/tasks/review";
 import { approvePlan, type GoalPlan } from "./approvePlan";
 import { evaluatedFields, defaultEvaluation } from "@/domain/progression/evaluation";
@@ -76,6 +77,8 @@ interface GoalContextValue {
     displayName?: string;
     avatarConfig?: AvatarConfig;
   }) => void;
+  changeFrequency: (original: AppDataSnapshot, taskId: string, day: string, choice: number | null | "cancel",
+    report: (message: string) => void) => void;
   approveReview: (original: AppDataSnapshot, taskId: string, day: string, suggestion: Suggestion,
     report: (message: string) => void) => void;
   saveGoalPlan: (params: GoalPlan, committed: (goal: Goal) => void, failed: () => void) => void;
@@ -130,6 +133,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     createInitialSnapshot()
   );
   const [day, setDay] = useState(() => formatLocalDate());
+  const [visible, setVisible] = useState(false);
   const [request, setRequest] = useState<{ task: Task; key: string; label: string; day: string; operationId: string; logId?: string }>();
   const [isHydrated, setIsHydrated] = useState(false);
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
@@ -164,7 +168,8 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
    */
   useEffect(() => {
     if (!isHydrated || saving) return;
-    const settled = settleDays(snapshot);
+    const closed = settleDays(snapshot);
+    const settled = visible && !document.hidden ? activateFrequencies(closed) : closed;
     if (settled !== snapshot) {
       persist(settled);
       return;
@@ -186,7 +191,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
         toStageId: evolution.currentStage.id,
       });
     }
-  }, [isHydrated, snapshot, evolution, persist, day, saving, celebration?.toStageId]);
+  }, [isHydrated, snapshot, evolution, persist, day, visible, saving, celebration?.toStageId]);
 
   const dismissCelebration = useCallback(() => {
     setCelebration(null);
@@ -226,6 +231,18 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     },
     [onSave, snapshot]
   );
+
+  const changeFrequency: GoalContextValue["changeFrequency"] = (original, taskId, day, choice, report) => {
+    const next = reserveFrequency(snapshot, original, taskId, day, choice);
+    if (next === snapshot || saving) return report("予定や日付が変わりました。もう一度確認してください。");
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      report(choice === "cancel" ? "予約を取り消しました。" : "頻度の変更を予約しました。");
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else report("端末に保存できませんでした。");
+  };
 
   const approveReview: GoalContextValue["approveReview"] = (original, taskId, day, suggestion, report) => {
     const next = applyReview(snapshot, original, taskId, day, suggestion);
@@ -328,10 +345,18 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
       const task = snapshot.tasks.find(t => t.id === taskId);
       if (!task || (task.kind === "habit" ? patch.milestoneId : !task.goalId || !canAssignTask(snapshot, task.goalId, patch.milestoneId))) return;
       const now = new Date().toISOString();
+      const scheduleKey = (rule: Task["schedule"]) => JSON.stringify([
+        rule?.start ?? formatLocalDate(new Date(task.createdAt)), rule?.end,
+        rule?.weekdays, rule?.monthDay, rule?.interval, rule?.weeklyCount, rule?.labels,
+      ]);
+      const changedSchedule = (patch.frequencyType && task.frequencyType !== patch.frequencyType) ||
+        ("schedule" in patch && scheduleKey(patch.schedule) !== scheduleKey(task.schedule));
       const next: AppDataSnapshot = {
         ...snapshot,
         tasks: snapshot.tasks.map((t) =>
-          t.id === taskId ? { ...t, ...patch, ...(patch.evaluation && evaluatedFields(patch.evaluation)), updatedAt: now } : t
+          t.id === taskId ? { ...t, ...patch,
+            ...(changedSchedule && { pendingFrequency: undefined, frequencyHistory: undefined }),
+            ...(patch.evaluation && evaluatedFields(patch.evaluation)), updatedAt: now } : t
         ),
       };
       persist(next);
@@ -450,6 +475,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     function refresh() {
       window.clearTimeout(timer);
       const now = new Date();
+      setVisible(!document.hidden);
       setDay(formatLocalDate(now));
       const midnight = new Date(now);
       midnight.setHours(24, 0, 0, 0);
@@ -457,9 +483,11 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     }
     refresh();
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
 
@@ -471,6 +499,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
+    changeFrequency,
     approveReview,
     saveGoalPlan,
     editMilestone,

@@ -1,3 +1,4 @@
+import { frequencyOutput, localFrequency, type FrequencyInput } from "../../domain/tasks/frequencyReview";
 import { localReview, reviewOutput, type ReviewInput } from "../../domain/tasks/review";
 import { geminiPlan } from "./geminiPlan";
 import { unsafeGoalText } from "./goalSafety";
@@ -472,6 +473,26 @@ export async function generateReview(input: ReviewInput) {
     if (!parsed.success || unsafeGoalText(parsed.data.reason)) {
       throw new GenerationFailure("提案の形式または安全確認に問題がありました。");
     }
+    return { source: result.provider, suggestion: parsed.data };
+  } catch (error) {
+    return { ...local, fallbackReason: fallbackReason(error) };
+  }
+}
+
+export async function generateFrequencyReview(input: FrequencyInput) {
+  const local = { source: "local-fallback", suggestion: localFrequency(input) };
+  const { externalProvider, ...stats } = input;
+  if (!externalProvider) return local;
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+昨日までの7日間の達成数done・未達成数missedと現在の予定を参考に、週の負担を軽くします。
+dailyならdaysにある曜日番号（日曜0〜土曜6）から未達成の多い曜日を1つ選びます。
+weeklyなら曜日指定せず週の回数を1回減らすためremoveDayはnullにします。
+JSON {"removeDay":曜日番号またはnull,"reason":"集計に基づく日本語の理由を200字以内"} のみ返してください。
+所要時間、難易度は変えず、タスク内容は推測しないでください。`, stats);
+    if (!result) return local;
+    const parsed = frequencyOutput(input).safeParse(parseJsonFromLlmText(result.text));
+    if (!parsed.success || unsafeGoalText(parsed.data.reason)) throw new GenerationFailure("提案を確認できませんでした。");
     return { source: result.provider, suggestion: parsed.data };
   } catch (error) {
     return { ...local, fallbackReason: fallbackReason(error) };

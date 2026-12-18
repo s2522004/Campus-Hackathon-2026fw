@@ -265,3 +265,92 @@ test("見直しで外部に送るのは選択時の集計値のみ。範囲外�
   reply = () => respond(99);
   assert.equal((await generateReview(approved)).source,"local-fallback");
 });
+
+import { activateFrequencies, frequencyStats, reserveFrequency, nextMonday, localFrequency } from "../out/tests/domain/tasks/frequencyReview.js";
+import { plannedSlots } from "../out/tests/domain/tasks/schedule.js";
+import { settleDays } from "../out/tests/domain/tasks/records.js";
+import { calculateTaskAchievement } from "../out/tests/domain/progression/achievement.js";
+import { generateFrequencyReview } from "../out/tests/lib/ai/planner.js";
+
+function frequencyFixture(weekly = false) {
+  const s = reviewFixture();
+  s.tasks = [s.tasks[0]];
+  s.tasks[0].exceptions = [];
+  s.tasks[0].createdAt = s.goals[0].createdAt = "2026-12-07T12:00:00";
+  s.goals[0].deadline = "2026-12-27";
+  s.checkedThrough = "2026-12-13";
+  s.missed = [{ taskId:"t",day:"2026-12-09",key:"2026-12-09" }];
+  if (weekly) {
+    s.tasks[0].frequencyType = "weekly";
+    s.tasks[0].schedule = { start:"2026-12-07",weeklyCount:3 };
+    s.missed[0].key = "2026-W50#3";
+    s.missed[0].day = "2026-12-13";
+  }
+  return s;
+}
+const dateAt = day => new Date(day + "T12:00:00");
+const reserve = (s, day) => reserveFrequency(s,s,"t","2026-12-14",day,today);
+
+test("月曜から次の月曜を予約し取消可能。遅れて開いた日の前日までは旧予定を維持", () => {
+  const s = frequencyFixture();
+  assert.equal(nextMonday(today),"2026-12-21");
+  assert.equal(nextMonday(dateAt("2026-12-20")),"2026-12-21");
+  assert.equal(nextMonday(dateAt("2026-12-31")),"2027-01-04");
+  assert.equal(localFrequency(frequencyStats(s,s.tasks[0],today)).removeDay,3);
+  const pending = reserve(s,1);
+  assert.equal(activateFrequencies(pending,dateAt("2026-12-20")),pending);
+  assert.equal(reserve(pending,"cancel").tasks[0].pendingFrequency,undefined);
+  assert.equal(reserve(pending,2),pending);
+  const wed = dateAt("2026-12-23");
+  const next = activateFrequencies(settleDays(pending,wed),wed);
+  assert.ok(next.missed.some(m => m.day === "2026-12-21"));
+  assert.equal(plannedSlots(next.tasks[0],dateAt("2026-12-21")).length,1);
+  assert.equal(plannedSlots(next.tasks[0],dateAt("2026-12-28")).length,0);
+  assert.equal(activateFrequencies(next,wed),next);
+  assert.equal(next.taskLogs,s.taskLogs);
+  assert.equal(next.expLogs,s.expLogs);
+  assert.equal(next.tasks[0].expReward,s.tasks[0].expReward);
+  const onTime = activateFrequencies(pending,dateAt("2026-12-21"));
+  assert.equal(calculateTaskAchievement(onTime.tasks[0],s.goals[0],s.taskLogs),s.taskLogs.length/20);
+});
+
+test("週3回から2回へ。過去週の分母は維持し、記録のある週は延期", () => {
+  const s = frequencyFixture(true);
+  s.taskLogs = [];
+  const pending = reserve(s,null);
+  const monday = dateAt("2026-12-21");
+  const next = activateFrequencies(pending,monday);
+  assert.equal(plannedSlots(next.tasks[0],today).length,3);
+  assert.equal(plannedSlots(next.tasks[0],monday).length,2);
+  assert.equal(calculateTaskAchievement(next.tasks[0],s.goals[0],[{taskId:"t",periodKey:"2026-W50"}]),1/8);
+  const logged = { ...pending,taskLogs:[{taskId:"t",periodKey:"2026-W52#3"}] };
+  assert.equal(activateFrequencies(logged,monday).tasks[0].pendingFrequency.from,"2026-12-28");
+});
+
+test("曜日の範囲外・古い提案を拒否。単一曜日・間隔・月次の予定は維持", async () => {
+  const s = frequencyFixture();
+  const t = s.tasks[0];
+  for (const rule of [{weekdays:[3]},{monthDay:9},{interval:3},{end:"2026-12-20"}]) {
+    t.schedule = { start:"2026-12-07", ...rule };
+    assert.equal(reserve(s,3),s);
+  }
+  t.schedule = { start:"2026-12-07",weekdays:[1,3,5],labels:["朝","夜"] };
+  assert.equal(reserve(s,2),s);
+  assert.equal(reserveFrequency(s,{...s},"t","2026-12-14",3,today),s);
+  const next = activateFrequencies(reserve(s,3),dateAt("2026-12-21"));
+  assert.deepEqual(next.tasks[0].schedule.weekdays,[1,5]);
+  assert.deepEqual(next.tasks[0].schedule.labels,["朝","夜"]);
+  process.env.GOAL_AI_PROVIDER = "gemini";
+  process.env.GEMINI_MODEL = "test-model";
+  const stats = frequencyStats(s,t,today);
+  const request = { ...stats,externalProvider:"gemini" };
+  const respond = removeDay => Response.json({ candidates:[{ content:{ parts:[{
+    text:JSON.stringify({removeDay,reason:"余裕を作りましょう。"}),
+  }] } }] });
+  reply = () => respond(2);
+  assert.equal((await generateFrequencyReview(request)).source,"local-fallback");
+  reply = () => respond(3);
+  assert.equal((await generateFrequencyReview(request)).source,"gemini");
+  const prompt = JSON.parse(calls.at(-1).init.body).contents[0].parts[0].text;
+  assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)),stats);
+});

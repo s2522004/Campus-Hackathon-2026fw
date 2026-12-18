@@ -107,6 +107,8 @@ export interface Task {
   kind?: "goal" | "habit";
   goalId: string | null;
   schedule?: RepeatSchedule;
+  pendingFrequency?: { from: string; removeDay: number | null };
+  frequencyHistory?: { before: string; rule: RepeatSchedule }[];
   deletedAt?: string;
   milestoneId: string | null;
   userId: string;
