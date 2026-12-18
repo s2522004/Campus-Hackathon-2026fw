@@ -1,5 +1,6 @@
 "use client";
 
+import { approvePlan, type GoalPlan } from "./approvePlan";
 import { evaluatedFields, defaultEvaluation } from "@/domain/progression/evaluation";
 import { CompletionDialog } from "@/components/tasks/CompletionDialog";
 import { canUndo, setException, settleDays } from "@/domain/tasks/records";
@@ -31,7 +32,6 @@ import {
   type EvolutionProgress,
 } from "@/domain/progression/achievement";
 import {
-  applyApprovedGoalPlan,
   createId,
   createInitialSnapshot,
   loadSnapshot,
@@ -52,7 +52,6 @@ export interface CelebrationEvent {
   toStageId?: string;
 }
 
-type GoalPlan = Parameters<typeof applyApprovedGoalPlan>[1];
 function canAssignTask(state: AppDataSnapshot, goalId: string, milestoneId?: string | null) {
   return state.goals.some(g => g.id === goalId && g.status === "active") &&
     (milestoneId == null || state.milestones.some(m => m.id === milestoneId && m.goalId === goalId));
@@ -76,7 +75,7 @@ interface GoalContextValue {
     displayName?: string;
     avatarConfig?: AvatarConfig;
   }) => void;
-  saveGoalPlan: (params: GoalPlan) => Goal;
+  saveGoalPlan: (params: GoalPlan, committed: (goal: Goal) => void, failed: () => void) => void;
   editMilestone: (goalId: string, change: MilestoneChange) => void;
   updateGoal: (
     goalId: string,
@@ -213,12 +212,16 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
   };
 
   const saveGoalPlan = useCallback(
-    (params: GoalPlan) => {
-      const { nextSnapshot, createdGoal } = applyApprovedGoalPlan(snapshot, params);
-      persist(nextSnapshot);
-      return createdGoal;
+    (params: GoalPlan, committed: (goal: Goal) => void, failed: () => void) => {
+      approvePlan(snapshot, params, onSave ?? ((next, done) => {
+        if (saveSnapshot(next)) done(next);
+        else failed();
+      }), (saved, goal) => {
+        setSnapshot(saved);
+        committed(goal);
+      });
     },
-    [persist, snapshot]
+    [onSave, snapshot]
   );
 
   const updateGoal = useCallback(

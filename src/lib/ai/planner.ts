@@ -1,3 +1,4 @@
+import { localActivity } from "./taskSuggestions";
 import { localDemo } from "../supabase/config";
 import { devEmailEnabled } from "../supabase/authPolicy";
 import type {
@@ -8,13 +9,15 @@ import type {
 import {
   aiProposedPlanSchema,
   questionsResponseSchema,
-} from "@/lib/ai/schemas";
+} from "./schemas";
 
 interface GoalInput {
   title: string;
   category: GoalCategory;
   deadline?: string | null;
   description?: string;
+  criterion?: string;
+  questionLabels?: Record<string, string>;
 }
 
 const CATEGORY_LABELS: Record<GoalCategory, string> = {
@@ -38,79 +41,61 @@ function parseJsonFromLlmText(rawText: string): unknown {
   return JSON.parse(cleaned);
 }
 
-async function callConfiguredLlm(prompt: string): Promise<{
-  text: string;
-  provider: "gemini" | "openai";
-} | null> {
-  if (devEmailEnabled || localDemo) return null;
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+type Provider = {
+  key: () => string | undefined;
+  request: (prompt: string, key: string, signal: AbortSignal) => Promise<string | undefined>;
+};
+
+const providers: Record<"gemini" | "openai", Provider> = {
+  gemini: {
+    key: () => process.env.GEMINI_API_KEY,
+    async request(prompt, key, signal) {
+      const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST", signal,
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.5 },
+          }),
+        }
+      );
+      if (res.ok) return (await res.json())?.candidates?.[0]?.content?.parts?.[0]?.text;
+    },
+  },
+  openai: {
+    key: () => process.env.OPENAI_API_KEY,
+    async request(prompt, key, signal) {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.5,
-          },
+          model: process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: "目標達成コーチとして有効なJSONのみを返してください。" },
+            { role: "user", content: prompt },
+          ],
+          temperature: 0.5,
         }),
-      }
-    );
+      });
+      if (res.ok) return (await res.json())?.choices?.[0]?.message?.content;
+    },
+  },
+};
 
-    if (res.ok) {
-      const data = await res.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (typeof text === "string" && text.trim()) {
-        return { text, provider: "gemini" };
-      }
-    }
-  }
-
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  if (openaiKey) {
-    const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${openaiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "あなたは優しく伴走する目標達成コーチです。必ず有効なJSONのみを返してください。",
-          },
-          { role: "user", content: prompt },
-        ],
-        temperature: 0.5,
-      }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      const text = data?.choices?.[0]?.message?.content;
-      if (typeof text === "string" && text.trim()) {
-        return { text, provider: "openai" };
-      }
-    }
-  }
-
-  return null;
+async function callConfiguredLlm(prompt: string) {
+  const provider = process.env.GOAL_AI_PROVIDER?.trim();
+  if (devEmailEnabled || localDemo || (provider !== "gemini" && provider !== "openai")) return null;
+  const client = providers[provider];
+  const key = client.key()?.trim();
+  if (!key) return null;
+  const text = await client.request(prompt, key, AbortSignal.timeout(15000));
+  return typeof text === "string" && text.trim() ? { text, provider } : null;
 }
 
-/**
- * 目標に応じた追加質問を生成する（APIキー未設定時はルールベースフォールバック）
- */
 export async function generateFollowUpQuestions(input: GoalInput): Promise<{
   questions: AiFollowUpQuestion[];
   source: "gemini" | "openai" | "local-fallback";
@@ -146,15 +131,15 @@ export async function generateFollowUpQuestions(input: GoalInput): Promise<{
         questions?: AiFollowUpQuestion[];
       };
       const validated = questionsResponseSchema.safeParse({
-        questions: parsed?.questions,
+        ...parsed,
         source: llmResult.provider,
       });
       if (validated.success) {
         return validated.data;
       }
     }
-  } catch (err) {
-    console.warn("LLM question generation failed, falling back to local mode:", err);
+  } catch {
+    // Do not log private prompts, model output or provider credentials.
   }
 
   return {
@@ -170,20 +155,25 @@ export async function generateGoalPlan(
   input: GoalInput & { answers: Record<string, string> }
 ): Promise<AiProposedPlan> {
   const answerSummary = Object.entries(input.answers)
-    .map(([k, v]) => `- ${k}: ${v}`)
+    .map(([k, v]) => `- ${input.questionLabels?.[k] ?? k}: ${v || "未回答"}`)
     .join("\n");
 
   const prompt = `
 ユーザーは「Goal Evolution」で以下の目標と現状を共有しました。
 ユーザーが無理なく毎日・毎週続けられるよう、中間目標（2〜3個）と具体的な小さなタスク（4〜6個）を提案してください。
 ※ ユーザーを責めず、ハードルの低い「最初の小さな一歩」を必ず含めてください。
+※ 使える時間や避けたいことを優先し、どの回答を計画に反映したか要約に含めてください。
+※ 食事制限、減量ノルマ、過度な運動、服薬やサプリ摂取をタスクにせず、健康目標では無理のない記録や振り返りを提案してください。
+※ 期限付きタスクはdueDateに実在する日付（YYYY-MM-DD）を指定してください。
 ※ frequencyType は "daily" | "weekly" | "once" | "deadline" のいずれかにしてください。
-※ 1回の所要時間は分単位の非負整数、難易度と目標への貢献度は各1〜5の整数で評価し、理由を200字以内で記載してください。EXPは指定しません。
+※ 各タスクに直接関係する追加候補だけを proposedConditionTags に指定してください。hygiene（清潔感）、grooming（身だしなみ）、vitality（活力）、roomCleanliness（部屋の綺麗さ）から重複なく選び、該当しなければ空配列にします。目標への取り組みは画面で初期選択します。準備や振り返りに目標全体のタグを一律に付けないでください。
+※ 1回の所要時間は分単位の非負整数、難易度と目標への貢献度は各1〜5の整数で評価し、時間・難易度・貢献度を選んだ理由を200字以内で記載してください。EXPは指定しません。
 
 目標タイトル: ${input.title}
 ジャンル: ${CATEGORY_LABELS[input.category]}
 期限: ${input.deadline || "未設定"}
 補足: ${input.description || "なし"}
+達成条件: ${input.criterion || "未設定"}
 追加質問への回答:
 ${answerSummary}
 
@@ -202,6 +192,7 @@ ${answerSummary}
       "description": "やり方やポイント",
       "frequencyType": "daily",
       "dueDate": null,
+      "proposedConditionTags": [],
       "evaluation": { "minutes": 5, "difficulty": 1, "contribution": 2, "reason": "準備の一歩" }
     }
   ]
@@ -220,12 +211,18 @@ ${answerSummary}
         return validated.data;
       }
     }
-  } catch (err) {
-    console.warn("LLM plan generation failed, falling back to local mode:", err);
+  } catch {
+    // Do not log private prompts, model output or provider credentials.
   }
 
-  return buildLocalPlan(input);
+  return aiProposedPlanSchema.parse(buildLocalPlan(input));
 }
+
+const limits = {
+  weekly: "毎日の予定は避けたい",
+  short: "1回10分以内にしたい",
+  simple: "振り返りを週1回にまとめたい",
+};
 
 function buildLocalQuestions(input: GoalInput): AiFollowUpQuestion[] {
   const categorySpecific: Record<GoalCategory, AiFollowUpQuestion> = {
@@ -298,22 +295,58 @@ function buildLocalQuestions(input: GoalInput): AiFollowUpQuestion[] {
         "少しチャレンジングな負荷で取り組みたい",
       ],
     },
+    {
+      id: "constraint",
+      question: "続けるために、配慮してほしいことはありますか？",
+      placeholder: "選択してください",
+      inputType: "select",
+      options: [...Object.values(limits), "特になし"],
+    },
   ];
 }
 
 function buildLocalPlan(
   input: GoalInput & { answers: Record<string, string> }
 ): AiProposedPlan {
-  const dailyTime = input.answers.daily_time || "1日15〜30分";
+  const dailyTime = input.answers.daily_time || "";
+  const constraint = input.answers.constraint;
   const pace = input.answers.preferred_pace || "";
   const isGentle = pace.includes("スモール") || dailyTime.includes("10〜15分");
   const isWeekend = dailyTime.includes("週末");
 
-  const mainFreq = isWeekend ? "weekly" : "daily";
-
+  const weekly = isWeekend || constraint === limits.weekly;
+  const mainFreq: "weekly" | "daily" = weekly ? "weekly" : "daily";
+  const minutes = isGentle ? 10 : dailyTime.includes("30分") ? 30 : dailyTime.includes("1時間") ? 60 : 15;
+  const action: Record<GoalCategory, string> = {
+    study: "教材を1項目読み、覚えたことを自分の言葉で説明する",
+    certification: "練習問題を1問解き、解説で答えを確認する",
+    finance: "最近の支出を1件記録し、使い道を分類する",
+    fitness: "無理なくできた活動と体調を記録する",
+    diet: "生活リズムを振り返り、心地よく過ごせた場面を記録する",
+    habit: "決めたきっかけに合わせて習慣を一度試す",
+    other: "目標に向けて試したい小さな行動を1つ実践する",
+  };
+  const health = input.category === "fitness" || input.category === "diet";
+  const cap = constraint === limits.short || isGentle ? 10 : 60;
+  const activity = localActivity(input.category, input.title);
+  const duration = health || activity ? 5 : Math.min(cap, minutes);
+  const challenge = !activity && !health && !isGentle && pace.includes("チャレンジ");
+  const difficulty = activity || health || isGentle ? 2 : challenge ? 4 : 3;
+  const workload = activity || health ? "短時間で試せる行動" : isGentle ? "小さな一歩から始める希望" :
+    challenge ? "挑戦したいという希望" : "標準的なペース";
+  const reason = `${workload}に合わせ、1回${duration}分、難易度${difficulty}を提案します。目標に直接つながるため貢献度は4です。`;
+  const frequency = isWeekend ? "週末を目安に週1回" : weekly ? "週1回" : "毎日";
+  const note = constraint === limits.simple ? "振り返りは週1回にまとめました。"
+    : constraint === limits.short ? "すべてのタスクを1回10分以内にしました。"
+    : weekly ? "週の中で取り組む日は自由に選べます。" : "忙しい日は休息を選べます。";
+  const summary = `「${input.title}」の中心となるタスクは${frequency}、1回${duration}分です。${note}`;
+  if (input.category === "diet") {
+    if (input.answers.current_level === "軽い運動を習慣にしたい") action.diet = action.fitness;
+    if (input.answers.current_level === "食事管理を中心に取り組みたい") action.diet = "食事の時間と、そのときの体調を一言記録する";
+  }
 
   return {
-    summary: `「${input.title}」を無理なく達成するため、確保できる時間（${dailyTime}）に合わせた段階的な計画を作成しました。下の項目はすべて自由に編集・削除・追加できます。`,
+    summary,
     coachingNote:
       "もし達成できない日があっても気にしなくて大丈夫です。まずは一番簡単なタスクを1つだけ完了させるところから始めてみましょう！",
     milestones: [
@@ -336,28 +369,27 @@ function buildLocalPlan(
         description: "最初のハードルを下げるための準備タスクです。",
         frequencyType: "once",
         dueDate: null,
-        evaluation: { minutes: 5, difficulty: 1, contribution: 2, reason: "取り組みを始めるための準備" },
+        evaluation: { minutes: 5, difficulty: 1, contribution: 2, reason: "準備物を1つ選ぶだけなので5分・難易度1。実践を支える準備として貢献度2です。" },
       },
       {
         tempId: "task_2",
         milestoneTempId: "ms_2",
-        title: isWeekend
-          ? `週末に「${input.title}」のメインワークを進める`
-          : `${dailyTime}だけ「${input.title}」に取り組む`,
-        description: "完璧を目指さず、まずは時間分だけ手を動かすのがポイントです。",
+        title: (isWeekend ? "週末に" : "") + (activity?.title ?? action[input.category]),
+        proposedConditionTags: activity ? [activity.axis] : health ? ["vitality"] : [],
+        description: challenge ? "余裕があれば、前回より一歩進めた点も確認しましょう。" : "無理のない範囲で、短い時間から試しましょう。",
         frequencyType: mainFreq,
         dueDate: null,
-        evaluation: { minutes: isGentle ? 10 : 15, difficulty: isGentle ? 2 : 3, contribution: 4, reason: "目標に直結する練習" },
+        evaluation: { minutes: duration, difficulty, contribution: 4, reason },
       },
-      {
+      ...(constraint === limits.simple ? [] : [{
         tempId: "task_3",
         milestoneTempId: "ms_2",
-        title: "今日の取り組みを1行だけメモして振り返る",
+        title: "取り組みを1行だけメモして振り返る",
         description: "できたこと・気づいたことを記録して次の行動につなげます。",
-        frequencyType: "daily",
+        frequencyType: mainFreq,
         dueDate: null,
-        evaluation: { minutes: 3, difficulty: 1, contribution: 2, reason: "短い振り返り" },
-      },
+        evaluation: { minutes: 3, difficulty: 1, contribution: 2, reason: "1行の記録なので3分・難易度1。継続の助けになるため貢献度2です。" },
+      }]),
       {
         tempId: "task_4",
         milestoneTempId: "ms_2",
@@ -365,7 +397,7 @@ function buildLocalPlan(
         description: "負担が大きければタスクを小さく調整しましょう。",
         frequencyType: "weekly",
         dueDate: null,
-        evaluation: { minutes: 15, difficulty: 3, contribution: 3, reason: "週ごとの計画調整" },
+        evaluation: { minutes: Math.min(15, cap), difficulty: 3, contribution: 3, reason: `週の進み具合を${Math.min(15, cap)}分で確認します。次の行動を考えるため難易度・貢献度はともに3です。` },
       },
     ],
     source: "local-fallback",

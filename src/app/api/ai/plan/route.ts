@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     if (!(await authorizeAI())) {
       return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
     }
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parsed = planRequestSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -20,8 +20,7 @@ export async function POST(request: Request) {
 
     const plan = await generateGoalPlan(parsed.data);
     return NextResponse.json(plan);
-  } catch (err) {
-    console.error("POST /api/ai/plan error:", err);
+  } catch {
     return NextResponse.json(
       { error: "計画の生成に失敗しました" },
       { status: 500 }
