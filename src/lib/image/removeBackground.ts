@@ -218,15 +218,19 @@ export function removeFloorShadow(canvas: HTMLCanvasElement): HTMLCanvasElement 
   const figure = bottom - top;
 
   // ---- 1. 床の始まりを探す --------------------------------------------------
-  // 体の真ん中より下で、それまでのいちばん細い幅（脚）より急に広くなり、その下もずっと広い行
+  // 体の真ん中より下で、それまでのいちばん細い幅（脚）より急に広くなり、そこから人物の下端までずっと広い行。
+  // 「下端までずっと」を見るのは、細い首の下で腕のぶん広がる所などを床と間違えないため（腕は足元まで続かない）
   let floorTop = -1;
   let narrowest = Infinity;
-  for (let y = Math.round(top + figure * 0.45); y <= bottom - 4; y++) {
+  for (let y = Math.round(top + figure * 0.55); y <= bottom - 4; y++) {
     const w = rowWidth(y);
     if (w > 0) narrowest = Math.min(narrowest, w);
     if (!Number.isFinite(narrowest)) continue;
     const wide = (yy: number) => rowWidth(yy) > Math.max(narrowest * 1.8, narrowest + width * 0.12);
-    if (wide(y) && wide(y + 2) && wide(y + 4)) {
+    if (!(wide(y) && wide(y + 2) && wide(y + 4))) continue;
+    let wideRows = 0;
+    for (let yy = y; yy <= bottom; yy++) if (wide(yy)) wideRows++;
+    if (wideRows >= (bottom - y + 1) * 0.85) {
       floorTop = y;
       break;
     }

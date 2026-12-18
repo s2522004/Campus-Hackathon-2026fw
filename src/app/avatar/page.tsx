@@ -74,6 +74,7 @@ export default function AvatarPage() {
                 見た目を変える
               </Link>
             </div>
+            <AvatarCompanion placement="above" />
             <AvatarStage25D
               imageUrl={stageBodyImage?.dataUrl ?? stageImageUrl}
               fullBody={Boolean(stageBodyImage)}
@@ -81,7 +82,6 @@ export default function AvatarPage() {
               heightClassName="h-80 sm:h-[28rem]"
               celebrationTrigger={avatarCelebration}
             />
-            <AvatarCompanion />
           </div>
         </section>
 
