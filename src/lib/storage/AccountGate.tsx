@@ -126,10 +126,10 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
         if (process.env.NODE_ENV === "development") setAvatarIssue(issue ?? "");
         if (pending.current === current) {
           pending.current = null;
-          if (result.snapshot.streakState) {
-            setCoins(result.snapshot.streakState.netCoin);
-            receiveSave.current?.(result.snapshot);
-          }
+          if (result.snapshot.streakState) setCoins(result.snapshot.streakState.netCoin);
+          const notify = receiveSave.current;
+          receiveSave.current = null;
+          notify?.(result.snapshot);
         } else if (pending.current && result.snapshot.streakState) {
           // A queued edit must preserve bonus entries computed by the preceding write.
           const queued: AppDataSnapshot = pending.current;

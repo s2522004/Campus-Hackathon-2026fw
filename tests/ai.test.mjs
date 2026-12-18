@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateFollowUpQuestions, generateGoalPlan } from "../out/tests/lib/ai/planner.js";
 import { questionsResponseSchema, aiProposedPlanSchema, editedPlanSchema, planRequestSchema } from "../out/tests/lib/ai/schemas.js";
+import { approvePlan } from "../out/tests/lib/storage/approvePlan.js";
 import { createInitialSnapshot, applyApprovedGoalPlan } from "../out/tests/lib/storage/localRepository.js";
 
 const input = { title: "英語を話す", category: "study", deadline: "2027-03-31",
@@ -52,6 +53,37 @@ test("EXPや未知タグ、日付不正、参照切れ、重複ID、空の選択
   const data = await generateFollowUpQuestions(input);
   data.questions[1].options = [];
   assert.throws(() => questionsResponseSchema.parse(data));
+});
+
+test("制約を時間・頻度・振り返りに反映し、未回答の希望を仮定しない", async () => {
+  const questions = await generateFollowUpQuestions(input);
+  const [weekly, short, simple] = questions.questions.find(q => q.id === "constraint").options;
+  const plan = answers => generateGoalPlan({ ...input, answers });
+  const limited = await plan({ daily_time: "1日1時間以上", constraint: short });
+  assert.ok(limited.tasks.every(t => t.evaluation.minutes <= 10));
+  assert.ok((await plan({ constraint: weekly })).tasks.every(t => t.frequencyType !== "daily"));
+  assert.equal((await plan({ constraint: simple })).tasks.length, 3);
+  assert.equal((await plan({})).tasks[1].evaluation.minutes, 15);
+  assert.equal((await plan({ daily_time: "1日1時間以上" })).tasks[1].evaluation.minutes, 60);
+});
+
+test("承認した目標の保存確認が届くまで反映せず、同じ応答で二度遷移しない", async () => {
+  const snapshot = createInitialSnapshot();
+  const plan = await generateGoalPlan(input);
+  const accepted = [];
+  let pending, finish;
+  approvePlan(snapshot, { ...input, ...plan, criterion: "英語で発表する" },
+    (next, done) => { pending = next; finish = done; },
+    (saved, goal) => accepted.push({ saved, goal }));
+  assert.equal(snapshot.goals.length + 1, pending.goals.length);
+  finish(snapshot);
+  finish({ ...pending, profile: { ...pending.profile, id: "other" } });
+  assert.equal(accepted.length, 0);
+  finish(pending);
+  finish(pending);
+  assert.equal(accepted.length, 1);
+  assert.equal(accepted[0].goal.criterion, "英語で発表する");
+  assert.equal(accepted[0].saved.tasks.length, snapshot.tasks.length + plan.tasks.length);
 });
 
 test("明示した接続先だけを使い、429・タイムアウト・不正な出力は再送せずローカル案に戻る", async () => {

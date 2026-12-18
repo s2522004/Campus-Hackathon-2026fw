@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -42,7 +42,7 @@ type WizardStep = 1 | 2 | 3;
 
 export function GoalPlanWizard() {
   const router = useRouter();
-  const { saveGoalPlan } = useGoalStore();
+  const { saveGoalPlan, isHydrated } = useGoalStore();
 
   const [priority, setPriority] = useState<GoalPriority>("normal");
   const [criterion, setCriterion] = useState("");
@@ -67,14 +67,32 @@ export function GoalPlanWizard() {
   const [milestones, setMilestones] = useState<AiMilestoneDraft[]>([]);
   const [tasks, setTasks] = useState<AiTaskDraft[]>([]);
 
+  const submitting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function submitPlan(plan: Parameters<typeof saveGoalPlan>[0]) {
+    if (!isHydrated || submitting.current) return;
+    submitting.current = true;
+    setErrorMsg(null);
+    saveGoalPlan(plan, goal => {
+      if (mounted.current) router.push(`/goals/${goal.id}`);
+    }, () => {
+      submitting.current = false;
+      setErrorMsg("端末に保存できませんでした。空き容量を確認して再試行してください。");
+    });
+  }
+
   const handleFetchQuestions = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || isLoading) return;
     const button = (e.nativeEvent as SubmitEvent).submitter;
     if (button?.getAttribute("value") !== "ai") {
-      const goal = saveGoalPlan({ title, category, description, deadline: deadline || null,
+      submitPlan({ title, category, description, deadline: deadline || null,
         priority, criterion, milestones: [], tasks: [] });
-      router.push(`/goals/${goal.id}`);
       return;
     }
 
@@ -99,7 +117,9 @@ export function GoalPlanWizard() {
       // selectタイプの初期値補助
       const initialAnswers: Record<string, string> = {};
       for (const q of data.questions as AiFollowUpQuestion[]) {
-        initialAnswers[q.id] = answers[q.id] ?? "";
+        const same = questions.find(old => old.id === q.id && old.question === q.question);
+        const answer = answers[q.id] ?? "";
+        initialAnswers[q.id] = same && (q.inputType === "text" || q.options?.includes(answer)) ? answer : "";
       }
       setAnswers(initialAnswers);
       setStep(2);
@@ -124,6 +144,8 @@ export function GoalPlanWizard() {
           deadline: deadline || null,
           description: description.trim(),
           answers,
+          questionLabels: Object.fromEntries(questions.map(q => [q.id, q.question])),
+          criterion: criterion.trim(),
         }),
       });
       if (!res.ok) throw new Error("計画の生成に失敗しました");
@@ -191,7 +213,7 @@ export function GoalPlanWizard() {
       setErrorMsg(issue?.message ?? "計画の日付・所要時間・評価を確認してください。");
       return;
     }
-    const createdGoal = saveGoalPlan({
+    submitPlan({
       priority, criterion,
       title: title.trim(),
       category,
@@ -200,9 +222,9 @@ export function GoalPlanWizard() {
       answers,
       ...checked.data,
     });
-
-    router.push(`/goals/${createdGoal.id}`);
   };
+
+  if (!isHydrated) return <p role="status">目標を読み込んでいます…</p>;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -259,7 +281,7 @@ export function GoalPlanWizard() {
               </label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value as GoalCategory)}
+                onChange={e => { setCategory(e.target.value as GoalCategory); setAnswers({}); }}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
               >
                 {CATEGORIES.map((c) => (
@@ -336,7 +358,7 @@ export function GoalPlanWizard() {
                 あなたに合わせた計画を作るための質問
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                今の生活リズムに無理のないタスクを提案するため、簡単に教えてください。
+                答えられる範囲で選んでください。未回答のままでも進めます。
               </p>
             </div>
             <SourceBadge source={aiSource} />
@@ -384,7 +406,8 @@ export function GoalPlanWizard() {
           <div className="flex items-center justify-between pt-2">
             <button
               type="button"
-              onClick={() => setStep(1)}
+              disabled={isLoading}
+              onClick={() => { setErrorMsg(null); setStep(1); }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -422,7 +445,7 @@ export function GoalPlanWizard() {
                 AIからの提案を確認・調整しよう
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                内容はすべて自由に編集・追加・削除できます。「承認して登録」を押すとスタートします。
+                まだ保存されていません。内容を調整し、承認すると目標とタスクをまとめて登録します。
               </p>
             </div>
             <SourceBadge source={aiSource} />
@@ -433,6 +456,15 @@ export function GoalPlanWizard() {
             {coachingNote && (
               <p className="mt-1.5 text-xs text-indigo-700">💡 {coachingNote}</p>
             )}
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="font-semibold">{title}（期限 {deadline || "なし"}）</h3>
+            <GoalFields priority={priority} criterion={criterion} onPriority={setPriority} onCriterion={setCriterion} />
+            <details className="text-sm text-slate-600">
+              <summary className="cursor-pointer">回答を確認する</summary>
+              {questions.map(q => <p className="mt-2 break-words" key={q.id}>{q.question}　{answers[q.id] || "未回答"}</p>)}
+            </details>
           </div>
 
           {/* 中間目標の編集 */}
@@ -450,7 +482,7 @@ export function GoalPlanWizard() {
             </div>
             <div className="space-y-2">
               {milestones.map((ms, idx) => (
-                <div key={ms.tempId} className="flex items-center gap-2">
+                <div key={ms.tempId} className="flex flex-wrap items-center gap-2">
                   <span className="w-6 text-center text-xs font-bold text-slate-400">
                     {idx + 1}.
                   </span>
@@ -466,6 +498,12 @@ export function GoalPlanWizard() {
                     }
                     className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   />
+                  <input type="date" aria-label={`中間目標${idx + 1}の期限`} value={ms.targetDate ?? ""}
+                    className="max-w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
+                    onChange={e => {
+                      const targetDate = e.target.value || null;
+                      setMilestones(prev => prev.map(m => m.tempId === ms.tempId ? { ...m, targetDate } : m));
+                    }} />
                   <button
                     type="button"
                     onClick={() => {
@@ -582,6 +620,10 @@ export function GoalPlanWizard() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <button type="button" className="text-sm text-slate-600 underline"
+              onClick={() => {
+                setTasks([]); setMilestones([]); setErrorMsg(null); setStep(1);
+              }}>提案を破棄して目標入力に戻る</button>
             <button
               type="button"
               onClick={() => { setErrorMsg(null); setStep(2); }}

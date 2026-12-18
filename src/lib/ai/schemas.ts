@@ -20,6 +20,8 @@ export const questionsRequestSchema = z.object({
 
 export const planRequestSchema = questionsRequestSchema.extend({
   answers: z.record(id, z.string()),
+  questionLabels: z.record(id, text).optional(),
+  criterion: z.string().max(300).optional(),
 });
 
 export const aiFollowUpQuestionSchema = z.object({

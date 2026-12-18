@@ -156,10 +156,15 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   const goal = { title: "資格を取る", category: "certification" };
   const questions = await (await visit("/api/ai/questions",200,goal)).json();
   assert.equal(questions.source, "local-fallback");
-  assert.equal(questions.questions.length, 3);
+  assert.equal(questions.questions.length, 4);
   const plan = await (await visit("/api/ai/plan",200,{ ...goal, answers: { daily_time: "週末" } })).json();
   assert.equal(plan.source, "local-fallback");
   assert.equal(plan.tasks[1].frequencyType, "weekly");
+  const limit = questions.questions.find(q => q.id === "constraint");
+  const limited = await (await visit("/api/ai/plan",200,{ ...goal, criterion: "合格する",
+    questionLabels: { constraint: limit.question },
+    answers: { daily_time: "1日1時間以上", constraint: limit.options[1] } })).json();
+  assert.ok(limited.tasks.every(t => t.evaluation.minutes <= 10));
   await visit("/api/ai/plan",400,{ ...goal, answers: {}, exp: 100 });
   assert.equal(account.revision, 1);
   const response = await visit("/api/growth?userId=other",200);
