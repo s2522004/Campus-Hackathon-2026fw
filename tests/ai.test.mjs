@@ -204,7 +204,7 @@ function reviewFixture() {
     ...evaluatedFields({ minutes: 30, difficulty: 3, contribution: 4 }),
     exceptions: [{ day: "2026-12-13", key: "2026-12-13", reason: "rest" },
       { day: "2026-12-12", key: "2026-12-12", reason: "skip" }] };
-  return { ...base, goals: [{ id:"g", status:"active" },{ id:"h", status:"active" },{ id:"p",status:"paused" }],
+  return { ...base, goals: [{ id:"g", userId, status:"active" },{ id:"h", userId, status:"active" },{ id:"p",userId,status:"paused" }],
     tasks: [task, { ...task, id:"w", goalId:"h",frequencyType:"weekly" },
       { ...task, id:"inactive", goalId:"p" }, { ...task, id:"habit", kind:"habit", goalId:null }],
     taskLogs: ["06","07","08","14"].map(d => ({ taskId:"t", userId, periodKey:"2026-12-"+d,
@@ -433,4 +433,31 @@ test("相談の送信前チェックと回答検証、通信失敗時の代替",
   const fallback = await generateCoach(input);
   assert.equal(fallback.source,"local");
   assert.doesNotMatch(JSON.stringify(fallback),/private/);
+});
+
+import { goalWorkload, workloadMessage } from "../out/tests/domain/tasks/review.js";
+
+test("目標横断の残り時間は優先度順で、自由枠を重複させず相談文に名前を含めない", () => {
+  const state = reviewFixture();
+  state.goals[0].title = "秘密の目標";
+  state.goals[1].priority = "high";
+  const task = state.tasks[0];
+  state.tasks.push(
+    {...task,id:"legacy",evaluation:undefined},
+    {...task,id:"once",frequencyType:"once"},
+    {...task,id:"deadline",frequencyType:"deadline"},
+    {...task,id:"deleted",deletedAt:"2026-12-13"},
+    {...task,id:"other",userId:"someone"},
+  );
+  task.exceptions.push({day:"2026-12-15",key:"2026-12-15",reason:"rest"});
+  const load = goalWorkload(state,today);
+  assert.deepEqual(load.rows.map(r => [r.goal.id,r.minutes,r.slots,r.unknown]),[["h",30,1,0],["g",150,11,6]]);
+  assert.equal(load.slots,12);
+  assert.equal(load.minutes,180);
+  assert.equal(load.unknown,6);
+  const message = workloadMessage(load);
+  assert.match(localCoach(message),/優先度の高い/);
+  assert.match(message,/高30分、通常150分、低0分/);
+  assert.doesNotMatch(message,/秘密|非公開|legacy/);
+  assert.equal(reviewStats(state,task,today).input.goalMinutes,150);
 });

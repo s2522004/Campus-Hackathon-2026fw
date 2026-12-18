@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { PawPrint } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useGoalStore } from "@/lib/storage/GoalContext";
+import { goalWorkload, workloadMessage } from "@/domain/tasks/review";
 import { coachInput, localCoach, type CoachInput } from "@/lib/ai/coach";
 
 type Turn = { message: string; reply: string; source: string; notice?: string };
@@ -10,6 +12,7 @@ const examples = ["忙しい日の優先順位を決めたい", "習慣が続か
 const button = "rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-40";
 
 export default function CoachChat({ provider }: { provider: CoachInput["externalProvider"] | null }) {
+  const { snapshot, isHydrated } = useGoalStore();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, write] = useState("");
   const [include, choose] = useState(false);
@@ -102,6 +105,12 @@ export default function CoachChat({ provider }: { provider: CoachInput["external
       <fieldset disabled={!!pending} className="min-w-0 space-y-3 p-4">
         {!last && <div className="flex flex-wrap gap-2">{examples.map(text =>
           <button key={text} onClick={() => write(text)} className="rounded-full bg-indigo-50 px-3 py-2 text-xs text-indigo-800">{text}</button>)}</div>}
+        {isHydrated && <button type="button" disabled={!!draft} className="text-left text-sm font-semibold text-indigo-700 disabled:opacity-40"
+          onClick={() => {
+            const load = goalWorkload(snapshot);
+            choose(false);
+            write(load.slots ? workloadMessage(load) : "今後7日間の目標の繰り返し予定がありません。次の一歩をどう決めればいいですか？");
+          }}>＋ 7日間の負担を入力欄に入れる（目標名なし・編集可）</button>}
         <label className="block text-sm font-semibold">相談内容
           <textarea autoComplete="off" maxLength={500} rows={3} value={draft} onChange={e => write(e.target.value)}
             placeholder="名前や連絡先などの個人情報は入力しないでください"

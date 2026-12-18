@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AppDataSnapshot, Task } from "../types";
 import { evaluatedFields } from "../progression/evaluation";
+import { orderedGoals } from "../goals/management";
 import { available } from "./records";
 import { formatLocalDate, scheduledSlots } from "./schedule";
 
@@ -70,7 +71,7 @@ function reviewHistory(state: AppDataSnapshot, now: Date) {
   const counts = (id: string) => ({
     done: done.get(id)?.size ?? 0, missed: missed.get(id)?.size ?? 0,
   });
-  return { start, end, completed, counts };
+  return { start, end, counts };
 }
 
 export function reviewCandidates(state: AppDataSnapshot, now = new Date()) {
@@ -81,23 +82,55 @@ export function reviewCandidates(state: AppDataSnapshot, now = new Date()) {
     .sort((a, b) => b.missed - a.missed);
 }
 
-export function reviewStats(state: AppDataSnapshot, task: Task, now = new Date()) {
-  const { start, end, completed, counts } = reviewHistory(state, now);
+export function goalWorkload(state: AppDataSnapshot, now = new Date()) {
+  const completed = new Set(state.taskLogs.filter(log => log.userId === state.profile.id)
+    .map(log => JSON.stringify([log.taskId, log.periodKey])));
+  const rows = orderedGoals(state.goals)
+    .filter(goal => goal.status === "active" && goal.userId === state.profile.id)
+    .map(goal => ({ goal, minutes: 0, unknown: 0, slots: 0 }));
+  const byId = new Map(rows.map(row => [row.goal.id, row]));
+  const taskSlots = new Map<string, number>();
+  let minutes = 0, unknown = 0, slots = 0;
+  const priorityMinutes = { high: 0, normal: 0, low: 0 };
   // Count each remaining slot once, including weekly slots that span several days.
-  let goalMinutes = 0, otherMinutes = 0, slots = 0, unknown = 0;
   for (const t of state.tasks) {
     if (!available(state, t) || !t.goalId || !["daily", "weekly"].includes(t.frequencyType)) continue;
+    const row = byId.get(t.goalId);
+    if (!row) continue;
     const keys = new Set<string>();
     for (let i = 0; i < 7; i++) {
       for (const slot of scheduledSlots(t, offset(now, i))) {
         if (!completed.has(JSON.stringify([t.id, slot.key]))) keys.add(slot.key);
       }
     }
-    if (!t.evaluation) { unknown += keys.size; continue; }
-    if (t.id === task.id) slots = keys.size;
-    if (t.goalId === task.goalId) goalMinutes += keys.size * t.evaluation.minutes;
-    else otherMinutes += keys.size * t.evaluation.minutes;
+    slots += keys.size;
+    row.slots += keys.size;
+    if (!t.evaluation) {
+      unknown += keys.size;
+      row.unknown += keys.size;
+      continue;
+    }
+    taskSlots.set(t.id, keys.size);
+    const duration = keys.size * t.evaluation.minutes;
+    row.minutes += duration;
+    minutes += duration;
+    priorityMinutes[row.goal.priority ?? "normal"] += duration;
   }
+  return { rows: rows.filter(row => row.slots), minutes, slots, unknown, priorityMinutes, taskSlots };
+}
+
+export function workloadMessage(load: ReturnType<typeof goalWorkload>) {
+  const { high, normal, low } = load.priorityMinutes;
+  return `今日から7日間、${load.rows.length}個の目標に繰り返しの予定が残り${load.slots}件あります。所要時間は優先度別に高${high}分、通常${normal}分、低${low}分です。時間未設定の${load.unknown}件は分数に含みません。無理なく進めるにはどう配分すればいいですか？`;
+}
+
+export function reviewStats(state: AppDataSnapshot, task: Task, now = new Date()) {
+  const { start, end, counts } = reviewHistory(state, now);
+  const load = goalWorkload(state, now);
+  const goalMinutes = load.rows.find(row => row.goal.id === task.goalId)?.minutes ?? 0;
+  const otherMinutes = load.minutes - goalMinutes;
+  const slots = load.taskSlots.get(task.id) ?? 0;
+  const unknown = load.unknown;
   return { start, end, slots, unknown, input: {
     ...counts(task.id), goalMinutes, otherMinutes,
     minutes: task.evaluation!.minutes, difficulty: task.evaluation!.difficulty,
