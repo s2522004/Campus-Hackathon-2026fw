@@ -45,6 +45,13 @@ from checks order by step;
 - 1〜4がそろって5だけ未確認なら [P3-Dの事前確認](docs/P3D_DATABASE_REVIEW.md) へ。P1からP3-Dまでの各ファイルは `supabase/migrations/` にあります。
 - `supabase/schema.sql`、`supabase/avatar.sql`、`supabase/drafts/` は現行の適用手順に含めません。`tests/*.sql` は使い捨てのローカルDB専用です。共有Supabaseで実行しないでください。
 
+## 2026-12-18 更新 · P3-E① アバター用の成長データ取得
+
+- ログイン本人の最新保存状態を返す `GET /api/growth` と、契約への変換・認証のテストを追加しました。P3-D適用済みの環境では追加SQL・環境変数は不要です。
+- 初期設定後、ログインしたブラウザで [成長データ](http://localhost:3000/api/growth) を開き、タスク完了・取消の保存後に再読み込みしてホームと比較できます。ユーザーIDを含むため、結果の共有時は伏せてください。
+- API認証エラーを原因別に表示するよう変更しました。ログイン済みのホームと同じタブでURLの末尾を `/api/growth` に変更してください。`SESSION_REQUIRED` は同じブラウザ・ホストで再ログイン、`ONBOARDING_REQUIRED` は初期設定を完了してください。`AUTH_CONFIG` は接続設定、`ACCOUNT_UNAVAILABLE` は通信・アカウント初期化の確認が必要です。
+- [接続例・初期値・エラー対応](docs/05_AVATAR_HANDOFF.md#growth-api)。演出イベントの実データ連携は次の工程です。
+
 ## 2026-12-18 更新 · P3-D コンディション（F05）
 
 - 清潔感、身だしなみ、活力、部屋の綺麗さ、目標への取り組みを選ぶ共通フォームと保存用の型を追加しました。目標別の値は5項目と別に管理します。

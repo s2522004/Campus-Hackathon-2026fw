@@ -327,7 +327,27 @@ const restored = receive(completionFixtures.undo); // STATE_RESTORED
 
 利用者ごとに受信処理を1つ保持します。1つの版には全イベントをまとめます。重複した eventId は同じ応答内で1回、同じ版や古い版は無視します。別アカウントや不正な応答は例外になるので表示を更新せず再同期してください。認可はサーバー側で別途必要です。初回ロード時には現在の版を渡し、過去の演出は再生しません。
 
-**P3 以降の呼び出し案（未実装）**。認証済みの通信処理で `GET /api/growth` の結果を growthSchema で検証して初期表示します。次に `POST /api/occurrences/{id}/complete` へ `{ operationId, actualValue? }`、取消は `POST /api/occurrences/{id}/undo` へ新しい `{ operationId }` を送ります。同じ操作の再送時は ID を維持します。成功時だけ JSON を receive に渡します。画面では growth をそのまま反映し、events の数値は加算しません。
+<a id="growth-api"></a>
+
+### P3-E① 成長状態の取得（実装済み）
+
+同じアプリ内でログイン・初期設定後に呼びます。ユーザーIDや鍵の指定は不要です。
+
+```ts
+import { growthSchema } from "@/types/avatar-contract";
+
+export async function loadAvatarGrowth() {
+  const response = await fetch("/api/growth", { cache: "no-store" });
+  if (!response.ok) throw new Error("Growth HTTP " + response.status);
+  return growthSchema.parse(await response.json());
+}
+```
+
+- 初期表示と保存成功後に取得します。ログイン本人の userId と一致することを確認し、同一ユーザーでは stateVersion（保存の revision）が古い応答を無視します。ログアウト時に表示を破棄します。取得だけでは日付更新や報酬付与、演出再生は行いません。
+- 初回更新前はDB残高、各スコア100、目標別スコアなし、連続0。更新後はDBで集計した保存時点の値を使います。currentStreak は全体の日数、completedTaskCount は達成ログ件数、completedGoalCount は削除済みを除く完了目標数（完了後のアーカイブを含む）です。装備・解放IDは未連携のため空配列です。
+- 401はログイン、403は初期設定を確認します。409 GROWTH_PENDING は移行後の集計待ちです。通常の編集を保存後に再取得し、続く場合はREADMEで適用状況を確認します。503や検証失敗時は簡易表示に切り替えます。ローカルデモは従来のモックを使います。
+
+**完了・取消イベントの呼び出し案（未実装）**。認証済みの通信処理で `GET /api/growth` の結果を growthSchema で検証して初期表示します。次に `POST /api/occurrences/{id}/complete` へ `{ operationId, actualValue? }`、取消は `POST /api/occurrences/{id}/undo` へ新しい `{ operationId }` を送ります。同じ操作の再送時は ID を維持します。成功時だけ JSON を receive に渡します。画面では growth をそのまま反映し、events の数値は加算しません。
 
 タスク担当は共通型、モック、認証・台帳を担当し、描画担当は既存の `src/components/avatar/` を中心に作業します。既存の `src/domain/types.ts` の AvatarConfig は旧画面用です。新しい型の変更は共同レビューとします。未知の ID は契約検証で拒否し、許可済みでも未ロードなら celebrate、idle、静止表示の順で代替します。
 

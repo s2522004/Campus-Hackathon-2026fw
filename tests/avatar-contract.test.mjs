@@ -49,3 +49,23 @@ test("AV-04 完了・取消、再送、順序逆転、異なる利用者と版�
   assert.equal(receive(complete), null);
   assert.equal(createAvatarReceiver(initialGrowth.userId, undo.growth.stateVersion)(undo), null);
 });
+
+import { avatarGrowth } from "../out/tests/domain/avatar/growth.js";
+
+test("初回保存の集計を信用せず、更新後は同じ版の残高・日次連続・状態だけを返す", () => {
+  assert.equal(avatarGrowth("u", 0, null, 100).level, 1);
+  const state = {
+    profile: { id: "u", totalExp: 200 }, taskLogs: [{}],
+    goals: [{ status: "completed" }, { status: "archived", archivedFrom: "completed" },
+      { status: "completed", deletedAt: "past" }],
+    streakState: { netCoin: -4, records: [
+      { scope: "user", unit: "week", current: 9 }, { scope: "user", unit: "day", current: 3 }] },
+    conditionState: { conditions: { ...initialGrowth.conditions, vitality: 45 }, goalConditions: { a: 70 } },
+  };
+  assert.equal(avatarGrowth("u", 1, state, 100).coins, 100);
+  const g = avatarGrowth("u", 2, state, 100);
+  assert.deepEqual([g.stateVersion,g.level,g.completedTaskCount,g.completedGoalCount,g.currentStreak,
+    g.coins,g.coinDebt,g.conditions.vitality,g.goalConditions.a], [2,2,1,2,3,0,4,45,70]);
+  assert.throws(() => avatarGrowth("other", 2, state, 100));
+  assert.throws(() => avatarGrowth("u", 2, { ...state, conditionState: undefined }, 100));
+});

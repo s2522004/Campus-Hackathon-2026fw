@@ -57,6 +57,10 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
       if (ledger === "absent") res.writeHead(404).end(JSON.stringify({code:"PGRST202"}));
       else if (ledger === "conflict") res.writeHead(400).end(JSON.stringify({code:"P0001"}));
       else res.end(JSON.stringify({...account,netCoin:126}));
+    } else if (path === "/rest/v1/user_growth") {
+      const query = new URL(req.url, "http://localhost").searchParams;
+      if (query.get("owner_id") !== "eq." + user.id) return res.writeHead(403).end("{}");
+      res.end(JSON.stringify({ net_coin: 100 }));
     } else if (path === "/rest/v1/account_state") {
       const query = new URL(req.url, "http://localhost").searchParams;
       if (query.get("user_id") !== "eq." + user.id) return res.writeHead(403).end("{}");
@@ -124,6 +128,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/goals/new", "/login");
   await visit("/habits", "/login");
   await visit("/api/avatar/generate", 401);
+  assert.equal((await (await visit("/api/growth",401)).json()).code, "SESSION_REQUIRED");
   await visit("/api/tasks/record",401,{});
   await visit("/auth/callback?next=https://example.invalid", "/login?error=missing");
   await visit("/auth/callback?error=access_denied", "/login?error=cancelled");
@@ -142,11 +147,19 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/","/onboarding");
   await visit("/habits","/onboarding");
   await visit("/api/ai/plan",403);
+  assert.equal((await (await visit("/api/growth",403)).json()).code, "ONBOARDING_REQUIRED");
   complete = true;
   await visit("/onboarding","/");
   await visit("/",200);
   await visit("/",200);
   await visit("/habits",200);
+  const response = await visit("/api/growth?userId=other",200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const growth = await response.json();
+  assert.equal(growth.userId,user.id);
+  assert.equal(growth.totalExp,190);
+  assert.equal(growth.coins,100);
+  assert.ok(!("tasks" in growth || "profile" in growth));
   const endpoint = "/api/tasks/record";
   const command = { revision:1, operationId:"op1", taskId:"walk", key:"once",
     timeZone:"UTC", day:new Date().toISOString().slice(0,10), action:"complete" };
@@ -155,6 +168,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit(endpoint,200,command);
   await visit(endpoint,200,command);
   assert.equal(account.revision,2);
+  await visit("/api/growth",409);
   assert.equal(account.snapshot.profile.totalExp,250);
   const logId = account.snapshot.taskLogs[0].id;
   await visit(endpoint,409,{...command,operationId:"op2"});
