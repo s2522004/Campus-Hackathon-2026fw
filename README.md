@@ -2,6 +2,25 @@
 
 目標達成に向けて AI が日々の小さなタスクを提案し、タスク達成で経験値（EXP）を獲得できる目標達成支援 Web アプリケーションの MVP 構成です。
 
+## 審査前の動作・セキュリティ確認
+
+- 依存監査の指摘に対応し、Next.jsが使うPostCSSを8.5.35に固定、Zod 4に移行しました。アバター装備と目標別スコアの辞書に文字列キーを明示しています。チームで更新を取り込む際は `npm ci` で依存を同期してください。
+- 目標入力・追加質問のラベルと入力欄を関連付け、計画編集欄に読み上げ名を追加。期限を変更した場合も目標名・ジャンル変更と同様に外部AIへの送信同意と前の回答をリセットします。
+- ローカルデモで目標作成、質問・計画案の承認、保存後の再表示、習慣追加・完了、各画面の表示を確認。実際の認証メール、Google、外部AI、本番DB・Storageの疎通は別途確認が必要です。
+- APIのPOSTは `application/json` を必須とし、形式違いは415、ブラウザの `Sec-Fetch-Site` が付いていて同一オリジン以外の場合は403を返します。認証と本人確認はこれまで通り別に行います。外部サイトへの埋め込み、オブジェクト読込、MIME推測、参照元の送信を制限しました。追加SQLは不要です。
+- `npm run test:auth` で画面の応答ヘッダーと不正な形式のリクエストで記録が変わらないことも確認します。開発サーバーを止めてから実行してください。
+- 使い捨てPostgreSQLでアカウント分離・報酬・継続・状態・ショップ・目標達成・旧データ移行・アルバムのSQLテストを確認しました。テスト用SQLは共有DBで実行しないでください。
+
+- 2026-12-19 の再確認で npm test 80件、模擬認証、型チェック、Lint、本番ビルドが成功し、npm audit は開発依存込みで指摘0件でした。
+
+## ハッカソン審査版
+
+- 目標設定 → AIのタスク提案 → 実行・達成 → アバターの成長 → 振り返りに絞りました。
+- 自由相談と動物パートナー設定のリンクをコメントアウトし、旧画面のURLはホームへ転送します。自由相談APIのPOSTは認証・初期設定後も404を返します。目標に沿ったAIの質問、計画作成、負荷や頻度の見直しは利用できます。
+- ショップ・進化アルバム・目標達成後の記念撮影のリンクもコメントアウトしました。報酬計算、購入済み品、写真の保存データやDB権限は変更していません。追加SQLは不要です。
+- 復元時は対象のリンク（ホーム、アバター、成長記録、GoalWorkload、GoalFollowUp）とホームの partnerView をコメント解除し、`src/middleware.ts` の hiddenPages から該当URLを外します。自由相談は `src/app/api/ai/coach/route.ts` の404処理を元のPOSTに戻します。`tests/auth-http.test.mjs` の期待値も合わせて戻してください。以下の各機能の記録は審査前の実装を含みます。
+- アバターの開発用パネルは担当Bの `npm run dev:avatar` に限定しました。初期設定の案内も更新しました。
+
 ## P7-A 手帳のテーマカラーと花印
 
 - ログイン後またはデモで、ヘッダーのパレットからライト（初期設定）・ダークと、常緑（初期色）・藍染・葡萄・木苺・煉瓦・琥珀を組み合わせてプレビューできます。自由な色指定は廃止し、旧カスタム色が候補外の場合は常緑で表示します。
@@ -394,7 +413,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 
 | コマンド | 用途 |
 |---|---|
-| `npm run dev` | [Google ログイン](http://localhost:3000/login)。Supabase 設定が不足する場合は認証を停止 |
+| `npm run dev` | [Google・メールログイン](http://localhost:3000/login)。Supabase 設定が不足する場合は認証を停止 |
 | `npm run dev:email` | 開発用の確認済みメールと Google、実際の Supabase とモック AI |
 | `npm run dev:demo` | localhost:3000 の従来のタスクデモ。クラウド接続なし |
 | `npm run dev:avatar` | 127.0.0.1:3100 の担当B用デモ |
@@ -402,22 +421,24 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 
 デモは開発専用でタスクデータをブラウザに保存します。外部公開せず、実ユーザーのデータや写真を使わないでください。
 
-## メールで開発する（P1、開発専用）
+## メールアドレスとパスワードで登録・ログイン
 
-1. 開発用 Supabase の Authentication → Providers で Email とメール確認を有効にします。URL Configuration の Redirect URLs に `http://localhost:3000/auth/callback` を許可します。本番とはプロジェクトを分けてください。
+通常起動と本番でも Google に加えて確認済みメールを利用できます。登録時は8文字以上のパスワードと確認欄の一致をチェックします。既存の認証基盤を利用し、追加SQLは不要です。
+
+1. 各環境の Supabase Authentication で Email、メール確認（Confirm email）、新規登録を有効にし、最小パスワード長も8文字以上に設定します。URL Configuration の Redirect URLs に `http://localhost:3000/auth/callback` を許可します。本番は公開URLの `/auth/callback` を許可し、開発とはプロジェクトを分けてください。
 2. `.env.local` に `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_ANON_KEY`（公開用のみ）を指定します。値・パスワードをチャットや Git に載せないでください。
-3. ほかの Next.js 開発サーバーを停止して `npm run dev:email` を実行し、[ログイン画面](http://localhost:3000/) を開きます。「テスト用アカウントを作成」から登録して同じブラウザでメールのリンクを開きます。登録済みならメールとパスワードでログインします。実際に Supabase Auth と account_state を使うため、テスト用の情報だけを入力してください。
+3. ローカルでは `npm run dev` を実行し、[ログイン画面](http://localhost:3000/) を開きます。「初めての方はこちら（新規登録）」から登録して同じブラウザでメールのリンクを開きます。登録済みならメールとパスワードでログインします。実際に Supabase Auth と account_state を使うため、テスト用の情報だけを入力してください。
 4. 確認メールが届かない場合は迷惑メール、認証ログ、送信上限、送信元の設定を確認します。送信制限がある場合は連打せず、管理者が用意した確認済みアカウントを利用してください。
 5. 異なるブラウザプロファイルの A/B で目標を作成し、相手の目標が表示されないことと再ログイン後の保持を確認します。アバター画像はブラウザ内のユーザー別保存なので個人写真を使わないでください。
 
-`dev:email` は計画生成・画像生成をモックに固定します。通常起動と本番の画面・計画 API は Google のみです。アプリ側の制限と Supabase 自体の認証設定は別です。本番では不要なプロバイダーを Supabase 側でも無効にします。
+`dev:email` は計画生成・画像生成をモックに固定します。アプリ側の制限と Supabase 自体の認証設定は別です。本番では不要なプロバイダーを Supabase 側でも無効にします。
 
 ## Google ログインとクラウド保存の設定
 
 1. [DB適用手順](docs/P1_DATABASE_REVIEW.md) に従い、既存の account_state を残して [P1 マイグレーション](supabase/migrations/202612170001_auth_foundation.sql) を一度だけ適用します。
 2. Supabase の Site URL は `http://localhost:3000`、Redirect URLs は `http://localhost:3000/auth/callback`。本番は公開オリジンとその `/auth/callback` を指定します。
 3. [Google ログインの公式手順](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) に沿って Google Cloud で同意画面とウェブアプリ用 OAuth クライアントを作成します。承認済みの JavaScript 生成元にはアプリのオリジン、承認済みのリダイレクト URI には Supabase の Google 設定画面に表示される `https://<project-ref>.supabase.co/auth/v1/callback` を登録します。テスト中は利用する Google アカウントをテストユーザーに追加します。
-4. Supabase の Authentication で Google を有効にし、Google の Client ID と Client Secret を入力します。メールなど使わないログイン方法は無効にします。Google の秘密鍵はアプリに置きません。
+4. Supabase の Authentication で Google を有効にし、Google の Client ID と Client Secret を入力します。使わないログイン方法は無効にします。Google の秘密鍵はアプリに置きません。
 5. `.env.example` を `.env.local` にコピーし、`NEXT_PUBLIC_SUPABASE_URL` に Project URL、`NEXT_PUBLIC_SUPABASE_ANON_KEY` に Publishable key または従来の anon key を設定して再起動します。secret key と service_role は使用禁止です。Vercel でもビルド前に同じ変数を設定します。AI 用キーは任意で、未設定ならモックが動きます。
 
 ### 公開前の確認

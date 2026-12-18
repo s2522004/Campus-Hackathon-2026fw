@@ -3,10 +3,26 @@ import { localDemo } from "@/lib/supabase/config";
 import { landingPage } from "@/lib/supabase/authPolicy";
 import { serverSession, verifiedUser, initializeAccount } from "@/lib/supabase/server";
 
+// 審査版ではコメントアウトした画面にブックマークからも入れないようにする。
+const hiddenPages = new Set(["/coach", "/avatar/partner", "/shop", "/records/album"]);
+
 export async function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+  if (hiddenPages.has(pathname)) return NextResponse.redirect(new URL("/", request.url), 307);
   const login = pathname === "/login";
   const api = pathname.startsWith("/api/");
+  // All browser API writes use same-origin JSON, including in the local demo.
+  if (api && request.method === "POST") {
+    const site = request.headers.get("sec-fetch-site");
+    const mediaType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    const headers = { "Cache-Control": "private, no-store" };
+    if (site && site !== "same-origin") {
+      return NextResponse.json({ code: "ORIGIN_REQUIRED", error: "アプリから操作してください。" }, { status: 403, headers });
+    }
+    if (mediaType !== "application/json") {
+      return NextResponse.json({ code: "JSON_REQUIRED", error: "JSON形式で送信してください。" }, { status: 415, headers });
+    }
+  }
   if (pathname === "/auth/callback") return NextResponse.next();
   if (localDemo) return login || pathname === "/onboarding"
     ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
@@ -24,7 +40,7 @@ export async function middleware(request: NextRequest) {
     const { data, error } = await client.from("profiles").select("onboarding_completed,account_created_at")
       .eq("id", user.id).maybeSingle();
     if (error) throw new Error("PROFILE_UNAVAILABLE");
-    // Also covers confirmed development email logins and pre-migration sessions.
+    // Also covers confirmed email logins and pre-migration sessions.
     const completed = data?.account_created_at ? data.onboarding_completed === true : await initializeAccount(client);
     if (api) return completed ? next() : reject(403, "ONBOARDING_REQUIRED", "先に /onboarding で初期設定を完了してください。");
     if (login || (!completed && pathname !== "/onboarding") ||

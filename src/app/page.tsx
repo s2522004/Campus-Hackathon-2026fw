@@ -25,7 +25,7 @@ import {
   isTaskForToday,
 } from "@/domain/tasks/schedule";
 import { useGoalStore } from "@/lib/storage/GoalContext";
-import { partnerView } from "@/domain/avatar/partner";
+// import { partnerView } from "@/domain/avatar/partner";
 import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
 import { useHasAvatarImages } from "@/components/avatar/MainAvatarView";
@@ -66,7 +66,7 @@ export default function HomePage() {
     (task.kind === "habit" || goalMap.get(task.goalId ?? "")?.status === "active") &&
     isTaskForToday(task, snapshot.taskLogs)
   ).sort((a,b) => priorityRank(goalMap.get(a.goalId ?? "")?.priority) - priorityRank(goalMap.get(b.goalId ?? "")?.priority));
-  const partner = partnerView(snapshot.partner);
+  // const partner = partnerView(snapshot.partner);
   const { slots: todaysTasks, done: completedTodayCount } = slotProgress(scheduled, snapshot.taskLogs);
 
   if (!isHydrated) {
@@ -248,11 +248,13 @@ export default function HomePage() {
             </div>
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 border-y border-dashed border-indigo-200 py-1 text-sm font-semibold text-indigo-800">
+            {/* 審査版では非表示
             <Link href="/coach" className="min-w-0 py-3 hover:underline">
               {partner ? <><span className="block break-words">{partner.icon} {partner.name}に相談する →</span>
                 <span className="mt-1 block font-normal">{completedTodayCount ? partner.voice.praise : partner.voice.greeting}</span></>
                 : "パートナーに相談する →"}
             </Link>
+            */}
             <Link href="/habits" className="py-3 hover:underline">習慣を管理する →</Link>
             </div>
             {exceptions.length > 0 && <section className="mb-4 rounded-xl bg-slate-50 p-3 text-sm">

@@ -41,7 +41,7 @@ export function GoalFollowUp({goal}: {goal:Goal}) {
         <button className={action} aria-expanded={open} onClick={() => toggle(!open)}>習慣として続ける</button>
         <Link className={action} href={`/goals/new?from=${encodeURIComponent(goal.id)}`}>新しい目標に挑戦</Link>
       </div>
-      <Link href={`/records/album?goal=${encodeURIComponent(goal.id)}`} className="block text-sm font-semibold text-teal-800">この目標の記念写真を撮る →</Link>
+      {/* 審査版では非表示 <Link href={`/records/album?goal=${encodeURIComponent(goal.id)}`} className="block text-sm font-semibold text-teal-800">この目標の記念写真を撮る →</Link> */}
       {open && <fieldset className="space-y-3 rounded-xl bg-teal-50 p-4 text-sm">
         <legend className="font-bold">続けたい繰り返しタスク</legend>
         <p>翌日から、週回数指定は次の月曜から開始します。曜日・間隔・月の指定日は維持します。</p>

@@ -64,9 +64,11 @@ export default function RecordsPage() {
         <p>{new Date(t.createdAt).toLocaleDateString("ja-JP")}　+{t.expDelta} EXP / +{t.coinDelta} Coin</p>
       </div>)}
     </details>
-    <Link href="/records/album" className="flex justify-between rounded-xl bg-teal-50 p-4 font-semibold text-teal-800">進化アルバム・記念撮影 <ChevronRight /></Link>
+    {/* 審査版では非表示 <Link href="/records/album" className="flex justify-between rounded-xl bg-teal-50 p-4 font-semibold text-teal-800">進化アルバム・記念撮影 <ChevronRight /></Link> */}
     <Link href="/records/weekly" className="flex justify-between rounded-xl bg-indigo-50 p-4 font-semibold text-indigo-800">週間レポート・振り返り <ChevronRight /></Link>
+    {/* 審査版では非表示
     <Link href="/coach" className="block text-sm font-semibold text-indigo-700">次の一歩をパートナーに相談する →</Link>
+    */}
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold">
