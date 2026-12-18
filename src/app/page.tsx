@@ -1,6 +1,8 @@
 "use client";
 
+import { streakLabel } from "@/domain/progression/streak";
 import { canUndo } from "@/domain/tasks/records";
+import { ConditionPanel } from "@/components/goals/ConditionPanel";
 import { GoalList } from "@/components/goals/GoalList";
 import { priorityRank } from "@/domain/goals/management";
 import { avatarDemo } from "@/lib/storage/localRepository";
@@ -50,6 +52,7 @@ export default function HomePage() {
   }, [snapshot.goals]);
 
   const today = formatLocalDate();
+  const streak = snapshot.streakState;
   const exceptions = snapshot.tasks.flatMap(task => (task.exceptions ?? [])
     .filter(e => e.day === today && (task.kind === "habit" || goalMap.get(task.goalId ?? "")?.status === "active"))
     .flatMap(e => plannedSlots(task).filter(slot => slot.key === e.key).map(slot => ({ task, slot, reason: e.reason }))));
@@ -149,10 +152,10 @@ export default function HomePage() {
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-semibold text-slate-500">
-                    次のレベルまで
+                    {progress.remainingToNext === null ? "最高レベル" : "次のレベルまであと " + progress.remainingToNext + " EXP"}
                   </p>
                   <p className="text-sm font-bold text-indigo-600">
-                    {progress.currentLevelExp} / {progress.expRequiredForNextLevel} EXP
+                    {progress.nextLevelExp === null ? "MAX · 累計 " + progress.totalExp + " EXP" : progress.currentLevelExp + " / " + progress.nextLevelExp + " EXP"}
                   </p>
                 </div>
               </div>
@@ -198,10 +201,23 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+          {snapshot.conditionState && <ConditionPanel state={snapshot.conditionState}/>}
         </section>
 
         {/* 右カラム：今日のタスク＆目標一覧 */}
         <section className="space-y-6 lg:col-span-7">
+          {streak && <section className="rounded-3xl border border-teal-200 bg-teal-50 p-5 text-teal-950">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold">全体の連続記録</h2>
+              <span className="text-sm font-semibold">{streakLabel(streak, "user", "all") || "連続 0日"}</span>
+            </div>
+            <p className="mt-3 text-sm font-semibold">
+              {streak.required === 0 ? "今日指定の予定はありません" :
+                streak.done === streak.required ? "全予定達成！ +30 EXP・+10 Coin" :
+                  "今日指定の予定 " + streak.done + " / " + streak.required + " 件 · 全達成で30 EXP・10 Coin"}
+            </p>
+            <p className="mt-1 text-xs leading-5">{streak.day} の集計です。週内自由枠と休息・スキップは全達成の対象外です。単発は期限日のみ対象です。</p>
+          </section>}
           {/* 今日取り組むべきタスク */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -322,6 +338,17 @@ export default function HomePage() {
                 {log.target && <strong>　{log.actual} {log.target.unit}</strong>}　+{log.expEarned} EXP</span>
               <button className="shrink-0 p-2 text-indigo-700" onClick={() => toggleTaskComplete(log.taskId, log.periodKey)}>取り消す</button>
             </div>)}
+          </details>}
+          {snapshot.expLogs.some(l => l.coinDelta !== undefined) && <details className="rounded-2xl bg-white p-5">
+            <summary className="cursor-pointer font-semibold">タスク報酬の履歴</summary>
+            <p className="my-2 text-xs text-slate-600">レベル到達分を含みます。取り消した報酬はマイナスで表示します。</p>
+            <ul className="max-h-64 divide-y divide-slate-100 overflow-auto">
+              {snapshot.expLogs.filter(l => l.coinDelta !== undefined).map(l => <li key={l.id} className="py-2 text-sm">
+                <div className="break-words">{formatLocalDate(new Date(l.createdAt))} · {l.sourceType === "bonus" ? "ボーナス" : l.sourceType === "adjustment" ? "取消" : "達成"} · {l.note}</div>
+                <span className="font-semibold text-indigo-700">{l.expDelta > 0 ? "+" : ""}{l.expDelta} EXP</span>
+                <span className="ml-3 font-semibold text-amber-800">{(l.coinDelta ?? 0) > 0 ? "+" : ""}{l.coinDelta} Coin</span>
+              </li>)}
+            </ul>
           </details>}
           {!!snapshot.missed?.length && <details className="rounded-2xl bg-white p-5">
             <summary className="cursor-pointer font-semibold">過去の未達成記録（{snapshot.missed.length}件）</summary>

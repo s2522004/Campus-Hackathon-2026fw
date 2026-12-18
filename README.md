@@ -2,6 +2,106 @@
 
 目標達成に向けて AI が日々の小さなタスクを提案し、タスク達成で経験値（EXP）を獲得できる目標達成支援 Web アプリケーションの MVP 構成です。
 
+## アバター担当の方へ（2026-12-18）
+
+[接続ガイド・コード例・編集範囲](docs/AVATAR_QUICKSTART.md) ｜ [詳細仕様](docs/05_AVATAR_HANDOFF.md)
+
+- `npm run dev:avatar` の [専用デモ](http://127.0.0.1:3100/) に14種類の表示例を追加しました。ログインなしで `useAvatarUpdates` の受信を確認できます。モックの配信・購読解除・再購読テストも追加しました。
+- 通常画面では開発用のイベント欄を非表示にしました。実環境での成長取得、完了・取消の通知は利用者が確認済みです。3D描画の接続は担当者側で行います。
+
+## SQLの適用状況が分からないとき（2026-12-18）
+
+一括実行や再実行は避けてください。対象プロジェクトの SQL Editor で以下の **SELECTだけ** を実行すると、現行5段階の主要なテーブル・関数・トリガーを確認できます。業務データの読み書きはありません。
+
+```sql
+with checks(step, file_name, markers) as (
+  values
+    (1, 'account_state.sql', array[
+      to_regclass('public.account_state') is not null,
+      exists(select from pg_policies where schemaname='public' and tablename='account_state' and policyname='own_state')]),
+    (2, '202612170001_auth_foundation.sql', array[
+      to_regclass('public.user_growth') is not null,
+      to_regclass('public.conditions') is not null,
+      to_regprocedure('public.initialize_account()') is not null,
+      to_regprocedure('public.complete_onboarding(text)') is not null]),
+    (3, '202612180001_reward_ledger.sql', array[
+      to_regclass('public.exp_history') is not null,
+      to_regprocedure('public.record_task_reward(jsonb)') is not null,
+      exists(select from pg_trigger where tgrelid=to_regclass('public.account_state')
+        and tgname='guard_account_rewards' and tgenabled in ('O','A'))]),
+    (4, '202612180002_streak_rewards.sql', array[
+      to_regclass('public.streak_periods') is not null,
+      to_regprocedure('public.ge_record_base(jsonb)') is not null,
+      exists(select from pg_trigger where tgrelid=to_regclass('public.account_state')
+        and tgname='zz_apply_streaks' and tgenabled in ('O','A'))]),
+    (5, '202612180003_conditions.sql', array[
+      to_regclass('public.condition_days') is not null,
+      to_regprocedure('public.ge_apply_conditions()') is not null,
+      exists(select from pg_trigger where tgrelid=to_regclass('public.account_state')
+        and tgname='zzz_conditions' and tgenabled in ('O','A'))])
+)
+select step, file_name, case
+  when true = all(markers) then '主要項目あり'
+  when false = all(markers) then '主要項目なし'
+  else '一部のみ・要確認' end as status
+from checks order by step;
+```
+
+- 「主要項目あり」は再実行しません。これは現在の構成の確認で、実行履歴や全定義の一致を保証するものではありません。
+- 「一部のみ・要確認」や途中の段階だけ欠けている場合は移行を止めます。「主要項目なし」でも自動的に実行せず、対象環境とバックアップを確認し、各段階の事前確認を行ってください。
+- 1〜4がそろって5だけ未確認なら [P3-Dの事前確認](docs/P3D_DATABASE_REVIEW.md) へ。P1からP3-Dまでの各ファイルは `supabase/migrations/` にあります。
+- `supabase/schema.sql`、`supabase/avatar.sql`、`supabase/drafts/` は現行の適用手順に含めません。`tests/*.sql` は使い捨てのローカルDB専用です。共有Supabaseで実行しないでください。
+
+## 2026-12-18 更新 · P3-E② アバター演出イベント
+
+- P3-E①の実環境での取得成功を利用者が確認しました。保存成功後の成長状態と6種類のイベントを React の `useAvatarUpdates` で受け取れます。[接続コードと仕様](docs/05_AVATAR_HANDOFF.md#avatar-updates) を追加しました。追加SQL・環境変数は不要です。
+- 開発環境でログイン後、[確認用ホーム](http://localhost:3000/?avatarDebug=1) の画面上部の「アバター連携（開発用）」で同期状態・直近3回のイベント・検証エラーを確認できます。履歴は再読み込みで消えます。Console の `[avatar]` ログはイベント発生時だけ表示されます。タスク完了で `TASK_COMPLETED`、当日の取消で `STATE_RESTORED`、目標達成で `GOAL_COMPLETED` が各操作で1回表示され、再読み込み時に再生されないことを確認します。ログにはイベント名だけを出します。
+- 重複・順序逆転・再購読・取消・演出処理の例外を含むテストを追加しました。3Dモーションの再生はアバター担当側で接続します。
+
+## 2026-12-18 更新 · P3-E① アバター用の成長データ取得
+
+- ログイン本人の最新保存状態を返す `GET /api/growth` と、契約への変換・認証のテストを追加しました。P3-D適用済みの環境では追加SQL・環境変数は不要です。
+- 初期設定後、ログインしたブラウザで [成長データ](http://localhost:3000/api/growth) を開き、タスク完了・取消の保存後に再読み込みしてホームと比較できます。ユーザーIDを含むため、結果の共有時は伏せてください。
+- API認証エラーを原因別に表示するよう変更しました。ログイン済みのホームと同じタブでURLの末尾を `/api/growth` に変更してください。`SESSION_REQUIRED` は同じブラウザ・ホストで再ログイン、`ONBOARDING_REQUIRED` は初期設定を完了してください。`AUTH_CONFIG` は接続設定、`ACCOUNT_UNAVAILABLE` は通信・アカウント初期化の確認が必要です。
+- [接続例・初期値・エラー対応](docs/05_AVATAR_HANDOFF.md#growth-api)。演出イベントは上記のP3-E②を参照してください。
+
+## 2026-12-18 更新 · P3-D コンディション（F05）
+
+- 清潔感、身だしなみ、活力、部屋の綺麗さ、目標への取り組みを選ぶ共通フォームと保存用の型を追加しました。目標別の値は5項目と別に管理します。
+- 目標タスクの初期値は「目標への取り組み」、習慣は未選択です。手動登録・編集とAI計画の確認画面で複数選択でき、完了時点の項目を保持します。旧タスクも同じ初期値を使います。
+- ホームに総合と5項目の状態を4段階で、目標詳細には目標別スコアを表示します。1枠達成で10回復し、1日最大20です。未達成は直近7日間の達成率で補正します。休息・停止・スキップは低下対象外です。
+- [P3-Dの確認と適用手順](docs/P3D_DATABASE_REVIEW.md) を追加しました。利用者から対象環境でのP3-D適用・動作確認の報告がありました。追加の環境変数は不要です。表示・計算は移行後のログイン環境で最初の更新から有効になります。ローカルデモではDBのスコアは表示されません。
+- `npm test` で4段階の境界と補正式を検証します。アバター担当用には `conditionState.conditions` と `conditionState.goalConditions` を保存し、3Dモデルの描画は変更していません。
+
+## 2026-12-18 更新 · P3-C 全達成と連続記録（F04）
+
+**開発用Supabaseで利用者が動作確認済みです。** [事前確認と移行手順](docs/P3C_DATABASE_REVIEW.md) を確認してください。P3-Bの再実行や追加の環境変数は不要です。
+
+- 当日指定の目標タスクと習慣を1枠以上すべて完了すると30 EXP・10 Coinを付与します。週内自由枠、休息、スキップを除外し、単発は期限日のみ対象です。当日の予定追加・取消でも報酬とレベルをDBで再計算します。
+- ホームに全体の連続記録と全達成の進捗、目標一覧・目標詳細・習慣に対象ごとの連続数と最高記録を表示します。日と週を区別し、3・7・14・30・60・100・180・365の節目報酬を[資料03](docs/03_ALGORITHMS.md)に沿って処理します。
+- 移行後の最初の更新から集計します。プロフィールのタイムゾーン未設定時は東京時間です。ローカルデモと移行前のDBでは新しいボーナスは発生しません。
+
+- `src/domain/progression/streak.ts` に期間ごとの結果から現在の連続数・最高記録を求める処理を追加しました。予定外と休息は飛ばし、集計中の期間は未達成として扱いません。
+- `npm test` で休息・予定外・未達成後の最高記録の保持を確認できます。
+
+## 2026-12-18 更新 · P3-B Coinと報酬台帳（F03・F04）
+
+**利用者から開発用Supabaseへの適用と動作確認の報告がありました。** [移行レビューと検証手順](docs/P3B_DATABASE_REVIEW.md) を追加しました。P1適用済みの環境が対象です。追加の管理キーや環境変数は不要です。
+
+- 新しい報酬処理では60 EXPで6 Coin、旧タスクの15 EXPで1 Coin、新たなレベル到達ごとに20 Coinを付与します。初回100 Coinと累積EXPは保持し、過去分は遡及付与しません。
+- 完了・取消時はDBで評価を計算し、EXP台帳、Coin台帳、レベルと完了記録をまとめて更新します。ホームの「タスク報酬の履歴」にレベル分を含む増減を表示します。残高不足での取消時は使用可能額を0とし、次の獲得分から差し引きます。
+- 移行前の共有DBとローカルデモは従来のEXPのみの動作です。移行後は一般編集から累積EXP・完了記録・旧報酬を変更できません。配点や所要時間の自己申告は可能です。
+- 一時PostgreSQLで移行・取消・再達成・同時更新・権限・ロールバックを検証しました。実機での完了・取消・再達成・再読込・再ログイン・報酬履歴の確認は利用者報告です。
+
+## 2026-12-18 更新 · P3-A タスク評価とレベル（F03・成長基盤）
+
+- 手動登録、習慣、AI計画の確認画面では、EXPを直接入力せず、所要時間・難易度・貢献度（習慣は重要度）から1回分の報酬を表示します。手動の初期値は15分・3・3です。評価理由は任意です。計算式と警告条件は [資料03](docs/03_ALGORITHMS.md) に従います。
+- 15分・難易度3・貢献度4で60 EXPです。提案時からの大幅な変更は警告を表示し、本人が調整した内容を保存できます。旧タスクは「新ルールで再評価」を選んで保存するまで従来の報酬を保持します。過去の報酬と累積EXPは変更しません。同じ枠の再達成は最初の報酬を使います。
+- 新しいレベル式を既存の累積EXPにも適用するため、表示レベルが下がる場合があります。200 EXPでLv.2、450 EXPでLv.3、92,200 EXPでLv.100です。上限以降も累積EXPを保存します。従来のアバター表示は目標達成率で決まります。
+- ログイン時は `POST /api/tasks/record` が本人の保存済み評価とサーバー時刻で完了・取消を判定し、更新番号を条件に `account_state` を保存します。新規記録には評価と計算ルールの版が残ります。ローカルデモは同じ計算を端末上で行います。SQLと環境変数の追加はありません。
+- 現状は本人がSupabaseの `account_state` を直接変更できます。API以外の書き込みを含めた不正防止、`user_growth` と報酬台帳の同期、タスクによるCoin付与は未実装です。公開前にDB側の権限と保存処理を移行してください。
+- `npm test` で配点・レベル境界・アバター用モックの一致を、`npm run test:auth` で模擬Supabaseを使った報酬指定の拒否・再送・同時更新・取消を検証します。
+
 ## 2026-12-17 更新 · P2-C 完了・取り消し・休息（F03）
 
 - ホーム、目標詳細、習慣の共通ダイアログで完了を確認します。タスク編集で「数値で達成を確認する」を選ぶと、目標値・単位・以上／以下／ちょうどを設定できます。条件を満たす実績のみ記録します。例として20分以上なら19分は登録できず、20分は登録できます。
@@ -29,7 +129,7 @@
 
 既存の `account_state` に保存し、連続する更新は順番に送信します。追加SQL・環境変数は不要です。保存後に再読み込みして状態を確認してください。テストは `npm test` で実行できます。
 
-## 担当B向け · 新しい成長契約の確認（P0-B レビュー用）
+## 担当B向け · 新しい成長契約の確認（CLIでの確認）
 
 ```bash
 npm ci
@@ -38,7 +138,7 @@ npm run --silent demo:contract -- completeResponse
 npm run --silent demo:contract -- undoResponse
 ```
 
-Google 認証・API キー・3D モデルは不要です。出力の `example` が確認用データです。レベルアップと本体進化の違いは末尾の引数を `level` と `goal` に変えて確認してください。[受け取り例と担当範囲](docs/05_AVATAR_HANDOFF.md#p0-b) に全パターンを記載しました。`npm run dev:avatar` は従来の画面を確認する別のコマンドです。
+Google 認証・API キー・3D モデルは不要です。出力の `example` が確認用データです。レベルアップと本体進化の違いは末尾の引数を `level` と `goal` に変えて確認してください。[受け取り例と担当範囲](docs/05_AVATAR_HANDOFF.md#p0-b) に全パターンを記載しました。ブラウザで試すには `npm run dev:avatar` を使います。
 
 ## 技術スタック
 
@@ -64,7 +164,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 
 ### ドメインロジック（フレームワーク非依存・拡張しやすい設計）
 - `src/domain/types.ts`: アプリ全体で使う型定義（`UserProfile`, `AvatarConfig`, `Goal`, `Milestone`, `Task`, `TaskLog`, `ExpLog`, AI ドラフト型など）
-- `src/domain/progression/rules.ts`: **経験値（EXP）・レベル・アバター進化ルールの設定ファイル**。`PROGRESSION_CONFIG` と算出関数（`calculateLevelProgress`, `getEvolutionStage`, `resolveDefaultExp`）を集約し、後から数値や進化段階を容易に変更可能
+- `src/domain/progression/rules.ts`: **経験値（EXP）・レベル・アバター進化ルールの設定ファイル**。`PROGRESSION_CONFIG` と算出関数（`calculateLevelProgress`, `getEvolutionStage`, `growthLevel`）を集約し、後から数値や進化段階を容易に変更可能
 - `src/domain/tasks/schedule.ts`: 日付・週キー生成、`daily` / `weekly` / `once` / `deadline` の達成判定、および「今日やること」抽出ロジック
 
 ### インフラ・状態管理・AI 連携
@@ -84,7 +184,7 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 - `src/components/avatar/AvatarCanvas.tsx`: Three.js WebGL 描画、ドラッグ回転、アイドルアニメーション、タスク達成時のジャンプ演出を担うクライアントコンポーネント
 - `src/components/avatar/AvatarCustomizerModal.tsx`: ユーザー自身に似せてアバターの外見・ニックネームを編集できるモーダル UI
 - `src/components/goals/GoalPlanWizard.tsx`: 3ステップの AI 目標作成ウィザード（1. 最小限の入力 → 2. AI への回答 → 3. **ユーザーが編集・追加・削除・承認**）
-- `src/components/tasks/TaskFormModal.tsx`: タスクの手動追加・編集用モーダル（毎日/毎週/単発/期限付き、難易度、EXP 設定）
+- `src/components/tasks/TaskFormModal.tsx`: タスクの手動追加・編集用モーダル（毎日/毎週/単発/期限付き、評価入力、EXP プレビュー）
 
 ### 画面ページ（App Router）
 - `src/app/globals.css`: Tailwind CSS 読み込みと基本スタイル

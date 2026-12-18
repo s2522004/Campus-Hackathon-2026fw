@@ -1,5 +1,7 @@
 "use client";
 
+import { streakLabel } from "@/domain/progression/streak";
+
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { orderedGoals, priorities, statuses } from "@/domain/goals/management";
@@ -22,6 +24,7 @@ export function GoalList({ archived = false }: { archived?: boolean }) {
         <Link href={`/goals/${goal.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 hover:border-indigo-300">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <span className="rounded-full bg-indigo-50 px-2 py-1 font-semibold text-indigo-700">{statuses[goal.status]}</span>
+            <span className="text-teal-700">{streakLabel(snapshot.streakState, "goal", goal.id)}</span>
             <span>優先度 {priorities[goal.priority ?? "normal"]}</span>
             {goal.deadline && <span>期限 {goal.deadline}</span>}
           </div>

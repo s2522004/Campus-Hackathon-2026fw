@@ -1,5 +1,8 @@
 "use client";
 
+import { conditionBand } from "@/domain/progression/conditions";
+import { streakLabel } from "@/domain/progression/streak";
+
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -218,6 +221,11 @@ export default function GoalDetailPage() {
               </div>
             </div>
 
+            {active && snapshot.conditionState?.goalConditions[goal.id] !== undefined && (
+              <p className="mt-3 text-sm font-semibold text-teal-800">
+                この目標のコンディション {snapshot.conditionState.goalConditions[goal.id]} / 100 · {conditionBand(snapshot.conditionState.goalConditions[goal.id]).label}
+              </p>
+            )}
             {isCompleted ? (
               <p className="mt-5 text-sm font-bold text-emerald-700">達成済み</p>
             ) : (
@@ -323,6 +331,7 @@ export default function GoalDetailPage() {
                       >
                         {task.title}
                       </p>
+                      <span className="text-xs text-teal-700">{streakLabel(snapshot.streakState, "task", task.id)}</span>
                       {task.milestoneId && <p className="text-xs text-indigo-700">
                         {milestones.find(m => m.id === task.milestoneId)?.title}
                       </p>}

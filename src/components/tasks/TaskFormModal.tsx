@@ -3,8 +3,11 @@
 import { formatLocalDate } from "@/domain/tasks/schedule";
 import React, { useState } from "react";
 import { X } from "lucide-react";
-import type { Milestone, Task, TaskDifficulty, TaskFrequencyType } from "@/domain/types";
-import { resolveDefaultExp } from "@/domain/progression/rules";
+import type { Milestone, Task, TaskEvaluation, TaskFrequencyType } from "@/domain/types";
+import { defaultEvaluation } from "@/domain/progression/evaluation";
+import { defaultTags } from "@/domain/progression/conditions";
+import { ConditionFields } from "./ConditionFields";
+import { EvaluationFields } from "./EvaluationFields";
 
 interface TaskFormModalProps {
   habit?: boolean;
@@ -18,8 +21,8 @@ interface TaskFormModalProps {
     target?: Task["target"];
     frequencyType: TaskFrequencyType;
     dueDate: string | null;
-    difficulty: TaskDifficulty;
-    expReward: number;
+    evaluation?: TaskEvaluation;
+    conditionTags: NonNullable<Task["conditionTags"]>;
   }) => void;
   onClose: () => void;
 }
@@ -31,6 +34,7 @@ export function TaskFormModal({
   onSubmit,
   onClose,
 }: TaskFormModalProps) {
+  const [conditionTags, setConditionTags] = useState(initialTask?.conditionTags ?? defaultTags(habit));
   const [milestoneId, setMilestoneId] = useState(initialTask?.milestoneId ?? "");
   const [title, setTitle] = useState(initialTask?.title ?? "");
   const [description, setDescription] = useState(initialTask?.description ?? "");
@@ -47,19 +51,9 @@ export function TaskFormModal({
     (frequencyType === "daily" && (names.length > 24 || new Set(names).size !== names.length));
   const field = "block mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 font-normal";
   const [dueDate, setDueDate] = useState(initialTask?.dueDate ?? "");
-  const [difficulty, setDifficulty] = useState<TaskDifficulty>(
-    initialTask?.difficulty ?? "normal"
+  const [evaluation, setEvaluation] = useState<TaskEvaluation | undefined>(
+    initialTask ? initialTask.evaluation : defaultEvaluation
   );
-  const [expReward, setExpReward] = useState<number>(
-    initialTask?.expReward ?? resolveDefaultExp("normal")
-  );
-
-  const handleDifficultyChange = (nextDiff: TaskDifficulty) => {
-    setDifficulty(nextDiff);
-    if (!initialTask) {
-      setExpReward(resolveDefaultExp(nextDiff));
-    }
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,8 +77,7 @@ export function TaskFormModal({
         value: Number(data.get("threshold")), unit: String(data.get("unit")).trim(),
       } : undefined,
       dueDate: frequencyType === "deadline" || frequencyType === "once" ? dueDate || null : null,
-      difficulty,
-      expReward: Math.max(0, Number(expReward) || 0),
+      evaluation, conditionTags,
     });
     onClose();
   };
@@ -141,7 +134,7 @@ export function TaskFormModal({
               {milestones.map(m => <option key={m.id} value={m.id}>{m.title}</option>)}
             </select>
           </label>}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">
                 頻度・種別
@@ -163,22 +156,6 @@ export function TaskFormModal({
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                難易度
-              </label>
-              <select
-                value={difficulty}
-                onChange={(e) =>
-                  handleDifficultyChange(e.target.value as TaskDifficulty)
-                }
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="easy">かんたん</option>
-                <option value="normal">ふつう</option>
-                <option value="hard">チャレンジ</option>
-              </select>
-            </div>
           </div>
 
           {(frequencyType === "daily" || frequencyType === "weekly") && (
@@ -234,19 +211,13 @@ export function TaskFormModal({
             </div>}
           </fieldset>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
-              獲得EXP
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={500}
-              value={expReward}
-              onChange={(e) => setExpReward(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
+          <ConditionFields value={conditionTags} onChange={setConditionTags}/>
+          {evaluation ? <EvaluationFields value={evaluation} habit={habit}
+            original={initialTask?.proposedEvaluation} onChange={setEvaluation}/> :
+            <div className="rounded-xl bg-slate-50 p-3 text-sm">
+              従来の報酬 {initialTask?.expReward} EXP
+              <button type="button" className="ml-3 text-indigo-700" onClick={() => setEvaluation(defaultEvaluation)}>新ルールで再評価</button>
+            </div>}
 
           <div className="flex justify-end gap-2 pt-2">
             <button

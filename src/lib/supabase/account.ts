@@ -11,7 +11,7 @@ export async function loadAccount(userId: string) {
   ]);
   if (state.error || growth.error || profile.error) throw new Error("ACCOUNT_READ_FAILED");
   // The legacy snapshot cannot grant spendable currency.
-  const coins = Math.max(0, Number(growth.data.net_coin));
+  const coins = Number(growth.data.net_coin);
   if (state.data) return {
     snapshot: state.data.snapshot as AppDataSnapshot, revision: Number(state.data.revision), coins,
   };
@@ -31,8 +31,8 @@ export async function saveAccount(snapshot: AppDataSnapshot, revision: number) {
     ? table.insert({ user_id: userId, snapshot })
     : table.update({ snapshot, revision: revision + 1 })
         .eq("user_id", userId).eq("revision", revision);
-  const { data, error } = await query.select("revision").maybeSingle();
+  const { data, error } = await query.select("revision,snapshot").maybeSingle();
   if (error && error.code !== "23505") throw error;
   if (!data) throw new Error("conflict");
-  return Number(data.revision);
+  return { revision: Number(data.revision), snapshot: data.snapshot as AppDataSnapshot };
 }

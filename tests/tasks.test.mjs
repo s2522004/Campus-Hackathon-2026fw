@@ -6,10 +6,10 @@ import { isTaskForToday, isTaskCompletedInCurrentPeriod as completed } from "../
 
 process.env.TZ = "Asia/Tokyo";
 
-test("旧レベル計算のEXP境界と取り消しを確認する", () => {
+test("旧デモのEXPを維持して新レベル境界と取り消しを確認する", () => {
   let state = createAvatarDemoSnapshot();
   const totals = [20, 35, 65, 160, 430, 700, 1020, 1340, 1660, 1980];
-  const stages = [1, 1, 1, 2, 2, 3, 3, 3, 3, 4];
+  const stages = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3];
   function check(index) {
     assert.equal(state.profile.totalExp, totals[index]);
     assert.equal(progress(state.profile.totalExp).currentStage.stageNumber, stages[index]);
@@ -334,4 +334,101 @@ test("休息は予定回数から除外し、当日戻すと元に戻る", () =>
   const rested = setException(state,task.id,day,day,"rest",date);
   assert.equal(rate(rested),1);
   assert.equal(rate(setException(rested,task.id,day,day,null,date)),0.5);
+});
+
+import { growthLevel } from "../out/tests/domain/progression/rules.js";
+
+test("LV-01/02 累積EXPの境界とLv100の余剰EXP", () => {
+  for (const [total, level] of [[0,1],[199,1],[200,2],[449,2],[450,3],[1100,5],[3600,10],[9199,16],[9200,17],[10200,18],[92199,99],[92200,100],[95000,100]]) {
+    const result = growthLevel(total);
+    assert.equal(result.totalExp,total);
+    assert.equal(result.level,level);
+    if (level === 100) {
+      assert.equal(result.nextLevelExp,null);
+      assert.equal(result.remainingToNext,null);
+      assert.equal(result.currentLevelExp,0);
+    } else assert.equal(result.remainingToNext,result.nextLevelExp-result.currentLevelExp);
+  }
+  for (const bad of [-1,0.1,Infinity,NaN]) assert.throws(() => growthLevel(bad));
+});
+
+import { taskExp, largeChange } from "../out/tests/domain/progression/evaluation.js";
+
+test("EXP-01〜03 時間区分・四捨五入・資料の5例と入力範囲", () => {
+  const exp = (minutes,difficulty,contribution) => taskExp({minutes,difficulty,contribution});
+  for (const [t,d,c,expected] of [[0,1,1,10],[3,1,4,30],[20,2,3,40],[15,3,4,60],[45,4,4,70],[120,5,5,100]]) {
+    assert.equal(exp(t,d,c),expected);
+  }
+  const times = [4,5,14,15,29,30,59,60,89,90,119,120];
+  assert.deepEqual(times.map(t=>exp(t,1,1)),[10,20,20,20,20,30,30,30,30,40,40,40]);
+  assert.deepEqual(times.map(t=>exp(t,2,2)),[30,30,30,40,40,40,40,50,50,50,50,60]);
+  for (const args of [[-1,3,3],[1.5,3,3],[NaN,3,3],[0,0,3],[0,6,1],[0,2.5,3],[0,3,6],[0,1,0]]) {
+    assert.throws(()=>exp(...args),/INVALID_EVALUATION/);
+  }
+});
+
+test("EXP-04 警告の境界と提案の直接EXP無視、取り消し再達成の評価固定", () => {
+  const evaluation = {minutes:15,difficulty:3,contribution:4};
+  assert.ok(largeChange(evaluation,{...evaluation,difficulty:5}));
+  assert.ok(largeChange(evaluation,{...evaluation,minutes:30}));
+  assert.ok(largeChange(evaluation,{...evaluation,minutes:7}));
+  assert.ok(!largeChange(evaluation,{...evaluation,minutes:29}));
+  const { nextSnapshot } = applyApprovedGoalPlan(createAvatarDemoSnapshot(), {
+    title:"英語",category:"study",description:"",deadline:null,milestones:[],
+    tasks:[{title:"単語",description:"",dueDate:null,frequencyType:"daily",evaluation,expReward:500}],
+  });
+  const task = nextSnapshot.tasks.find(t=>t.title==="単語");
+  assert.equal(task.expReward,60);
+  const at = new Date(2026,11,18);
+  const done = toggle(nextSnapshot,task.id,at).nextSnapshot;
+  assert.equal(done.taskLogs[0].ruleVersion,"standard-v1");
+  const undone = toggle(done,task.id,at).nextSnapshot;
+  task.evaluation = {minutes:120,difficulty:5,contribution:5};
+  const again = toggle(undone,task.id,at).nextSnapshot;
+  assert.deepEqual(again.taskLogs[0].evaluation,evaluation);
+  assert.equal(again.taskLogs[0].expEarned,60);
+  assert.equal(toggle(again,task.id,new Date(2026,11,19)).expDelta,100);
+});
+
+import { countPeriods } from "../out/tests/domain/progression/streak.js";
+
+test("ST-01〜03 休息と予定外を飛ばし、未達成では最高記録を保持する", () => {
+  const week = ["done","excluded","done","excluded","done"];
+  assert.deepEqual(countPeriods([...week,"pending"]),{current:3,best:3});
+  assert.deepEqual(countPeriods([...week,"missed","done"]),{current:1,best:3});
+  assert.deepEqual(countPeriods(["excluded","pending"]),{current:0,best:0});
+});
+
+import { periodResult } from "../out/tests/domain/progression/streak.js";
+
+test("予定0件で達成扱いにせず、締め切り後だけ未達成とする", () => {
+  assert.equal(periodResult(0,0,true),"excluded");
+  assert.equal(periodResult(2,1,false),"pending");
+  assert.equal(periodResult(2,1,true),"missed");
+  assert.equal(periodResult(2,2,false),"done");
+  assert.throws(() => periodResult(1,2,true));
+});
+
+import { conditionScore } from "../out/tests/domain/progression/conditions.js";
+
+test("CON-01/02 基本値と7日補正の検算、0〜100と回復上限", () => {
+  for (const adjust of [false,true]) {
+    let score = 100;
+    for (let day=1; day<=7; day++) score = conditionScore(score,0,day,0,day,adjust);
+    assert.equal(score,adjust ? 3 : 36);
+  }
+  assert.equal(conditionScore(100,0,1,0,1,true),95);
+  assert.equal(conditionScore(80,1,0,1,0,true),90);
+  assert.equal(conditionScore(65,4,0,4,0,true),85);
+  assert.equal(conditionScore(95,1,0,1,0,true),100);
+  assert.equal(conditionScore(1,0,5,0,7,true),0);
+});
+
+import { defaultTags, conditionBand } from "../out/tests/domain/progression/conditions.js";
+
+test("F05 初期タグとコンディション4段階の境界", () => {
+  assert.deepEqual(defaultTags(false),["goalEngagement"]);
+  assert.deepEqual(defaultTags(true),[]);
+  assert.deepEqual([0,29,30,59,60,79,80,100].map(n => conditionBand(n).id),
+    ["needs_recovery","needs_recovery","low","low","normal","normal","good","good"]);
 });

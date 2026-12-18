@@ -17,10 +17,12 @@ import type {
   AiTaskDraft,
   GoalCategory,
   GoalPriority,
-  TaskDifficulty,
   TaskFrequencyType,
 } from "@/domain/types";
-import { resolveDefaultExp } from "@/domain/progression/rules";
+import { defaultEvaluation } from "@/domain/progression/evaluation";
+import { defaultTags } from "@/domain/progression/conditions";
+import { ConditionFields } from "@/components/tasks/ConditionFields";
+import { EvaluationFields } from "@/components/tasks/EvaluationFields";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { GoalFields } from "./GoalFields";
 import { createId } from "@/lib/storage/localRepository";
@@ -128,7 +130,7 @@ export function GoalPlanWizard() {
       setPlanSummary(data.summary ?? "");
       setCoachingNote(data.coachingNote ?? "");
       setMilestones(data.milestones ?? []);
-      setTasks(data.tasks ?? []);
+      setTasks((data.tasks ?? []).map((task: AiTaskDraft) => ({ ...task, proposedEvaluation: task.evaluation })));
       setAiSource(data.source ?? "local-fallback");
       setStep(3);
     } catch (err) {
@@ -148,8 +150,7 @@ export function GoalPlanWizard() {
         description: "",
         frequencyType: "daily",
         dueDate: null,
-        difficulty: "normal",
-        expReward: resolveDefaultExp("normal"),
+        evaluation: defaultEvaluation,
       },
     ]);
   };
@@ -185,6 +186,10 @@ export function GoalPlanWizard() {
       return;
     }
 
+    if (validTasks.some(t => !Number.isSafeInteger(t.evaluation.minutes) || t.evaluation.minutes < 0)) {
+      setErrorMsg("所要時間は0以上の整数で入力してください。");
+      return;
+    }
     const createdGoal = saveGoalPlan({
       priority, criterion,
       title: title.trim(),
@@ -548,40 +553,10 @@ export function GoalPlanWizard() {
                       </select>
                     </label>
 
-                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <span>難易度:</span>
-                      <select
-                        value={task.difficulty}
-                        onChange={(e) => {
-                          const nextDiff = e.target.value as TaskDifficulty;
-                          handleUpdateDraftTask(task.tempId, {
-                            difficulty: nextDiff,
-                            expReward: resolveDefaultExp(nextDiff),
-                          });
-                        }}
-                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
-                      >
-                        <option value="easy">かんたん</option>
-                        <option value="normal">ふつう</option>
-                        <option value="hard">チャレンジ</option>
-                      </select>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <span>EXP:</span>
-                      <input
-                        type="number"
-                        min={5}
-                        max={500}
-                        value={task.expReward}
-                        onChange={(e) =>
-                          handleUpdateDraftTask(task.tempId, {
-                            expReward: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="w-16 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
-                      />
-                    </label>
+                    <ConditionFields value={task.conditionTags ?? defaultTags(false)}
+                      onChange={conditionTags => handleUpdateDraftTask(task.tempId, { conditionTags })}/>
+                    <EvaluationFields value={task.evaluation} original={task.proposedEvaluation}
+                      onChange={evaluation => handleUpdateDraftTask(task.tempId, { evaluation })}/>
                   </div>
                 </div>
               ))}

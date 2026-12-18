@@ -1,6 +1,9 @@
 "use client";
 
 import { countStreakDays } from "@/domain/avatar/cheer";
+import { streakLabel } from "@/domain/progression/streak";
+
+
 import { useState } from "react";
 import Link from "next/link";
 import { useGoalStore } from "@/lib/storage/GoalContext";
@@ -41,7 +44,7 @@ export default function HabitsPage() {
         return <article key={t.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="break-words text-lg font-bold">{t.title}</h2>
           <p className="text-sm text-slate-600">{scheduleLabel(t)}　{t.schedule && t.schedule.start + " 〜 " + (t.schedule.end ?? "")}{t.dueDate && (overdue(t, logs) ? "期限超過 " : "期限 ") + t.dueDate}</p>
-          <p className="text-xs text-teal-700">連続記録 {countStreakDays(logs.filter(l => l.taskId === t.id))}日（記録した日数）</p>
+          <p className="text-xs text-teal-700">{snapshot.streakState ? streakLabel(snapshot.streakState, "task", t.id) : "連続記録 " + countStreakDays(logs.filter(l => l.taskId === t.id)) + "日（記録した日数）"}</p>
           {t.description && <p className="text-sm">{t.description}</p>}
           <div className="flex flex-wrap gap-2">
             {!slots.length && <span className="text-sm text-slate-500">{t.isActive ? "今日の予定なし" : "一時停止中"}</span>}
