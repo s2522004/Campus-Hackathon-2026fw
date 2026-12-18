@@ -32,10 +32,16 @@ export function AvatarGrowthPanel({ stage }: { stage: EvolutionStageDefinition }
         <div className="flex items-end justify-between">
           <p className="text-3xl font-black tracking-tight text-slate-900">Lv.{progress.level}</p>
           <p className="text-xs font-semibold text-slate-500">
-            次のレベルまで{" "}
-            <span className="text-indigo-600">
-              {progress.currentLevelExp} / {progress.expRequiredForNextLevel} EXP
-            </span>
+            {progress.nextLevelExp === null ? (
+              <span className="text-indigo-600">最高レベル！</span>
+            ) : (
+              <>
+                次のレベルまで{" "}
+                <span className="text-indigo-600">
+                  {progress.currentLevelExp} / {progress.nextLevelExp} EXP
+                </span>
+              </>
+            )}
           </p>
         </div>
         <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">

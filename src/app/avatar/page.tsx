@@ -17,6 +17,8 @@ import { RoomItemList } from "@/components/room/RoomItemList";
 import { RoomAvatarControls } from "@/components/room/RoomAvatarControls";
 import { GiftOverlay } from "@/components/room/GiftOverlay";
 import { ROOM_ITEMS, getNextItem } from "@/domain/room/roomItems";
+import { useAvatarCelebrationTrigger } from "@/lib/avatar/useAvatarReaction";
+import { useAvatarLink } from "@/lib/avatar/avatarLink";
 import { AvatarEvolutionRoadmap } from "@/components/avatar/AvatarEvolutionRoadmap";
 import { EvolutionOverlay } from "@/components/avatar/EvolutionOverlay";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
@@ -32,6 +34,9 @@ export default function AvatarPage() {
   const [previewStage, setPreviewStage] = useState<EvolutionStageDefinition | null>(null);
   /** 開発用：表示する段階を一時的に切り替える（未到達の段階も確認できる） */
   const [devStageId, setDevStageId] = useState<string | null>(null);
+  // アバターが跳ねるきっかけ（タスク達成など。アバター連携のイベントも含む）
+  const avatarCelebration = useAvatarCelebrationTrigger();
+  const avatarLink = useAvatarLink();
   /** 開発用：プレゼント箱の演出を試す */
   const [giftPreview, setGiftPreview] = useState(false);
 
@@ -66,7 +71,12 @@ export default function AvatarPage() {
                 見た目を変える
               </Link>
             </div>
-            <AvatarStage25D imageUrl={stageImageUrl} stage={stage} heightClassName="h-80 sm:h-[28rem]" />
+            <AvatarStage25D
+              imageUrl={stageImageUrl}
+              stage={stage}
+              heightClassName="h-80 sm:h-[28rem]"
+              celebrationTrigger={avatarCelebration}
+            />
             <AvatarCompanion />
           </div>
         </section>
@@ -88,7 +98,7 @@ export default function AvatarPage() {
         </div>
         <div className="mt-4 space-y-4">
           <RoomAvatarControls />
-          <RoomItemList level={progress.level} expToNextLevel={progress.expRequiredForNextLevel - progress.currentLevelExp} />
+          <RoomItemList level={progress.level} expToNextLevel={progress.remainingToNext} />
         </div>
       </section>
 
@@ -105,6 +115,31 @@ export default function AvatarPage() {
       {/* 開発用：進化演出の確認 */}
       {IS_DEV && (
         <section className="rounded-2xl border border-dashed border-slate-300 p-4 text-xs text-slate-600">
+          <p className="mb-2 font-semibold">開発用：アバター連携の受信状況</p>
+          <div className="mb-4 rounded-lg bg-slate-50 px-3 py-2 leading-relaxed">
+            {avatarLink.linked && avatarLink.growth ? (
+              <>
+                <p>
+                  受信 {avatarLink.received} 回 · 保存版 v{avatarLink.growth.stateVersion} ·{" "}
+                  {avatarLink.growth.userId === snapshot.profile.id ? "本人のデータ" : "サンプルのデータ"}
+                </p>
+                <p>
+                  Lv.{avatarLink.growth.level} · {avatarLink.growth.totalExp} EXP · {avatarLink.growth.coins} Coin · 連続{" "}
+                  {avatarLink.growth.currentStreak} · 部屋の綺麗さ {avatarLink.growth.conditions.roomCleanliness}
+                </p>
+                <p>
+                  最後の反応：
+                  {avatarLink.reaction
+                    ? `${avatarLink.reaction.types.join(" / ")} → ${avatarLink.reaction.event.type}（動き：${
+                        avatarLink.reaction.event.animationId ?? "なし"
+                      } → ${avatarLink.reaction.animation ?? "静止"}）`
+                    : "まだありません"}
+                </p>
+              </>
+            ) : (
+              <p>連携していません（ログインなしの通常デモでは届きません。npm run dev:avatar かログインして確認）</p>
+            )}
+          </div>
           <p className="mb-2 font-semibold">開発用：表示する段階を切り替え（未到達の段階も確認できます）</p>
           <div className="mb-4 flex flex-wrap gap-2">
             {getSortedStages().map((s) => (

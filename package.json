@@ -9,7 +9,7 @@
     "test:auth": "node --test tests/auth-http.test.mjs",
     "dev:email": "node scripts/dev-mode.mjs email",
     "demo:contract": "tsc -p tests/tsconfig.json && node scripts/avatar-contract.mjs",
-    "test": "tsc -p tests/tsconfig.json && node --test tests/tasks.test.mjs tests/avatar-contract.test.mjs tests/auth.test.mjs",
+    "test": "tsc -p tests/tsconfig.json && node --test tests/tasks.test.mjs tests/avatar-contract.test.mjs tests/auth.test.mjs tests/avatar-reaction.test.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
