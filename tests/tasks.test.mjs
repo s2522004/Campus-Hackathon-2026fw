@@ -580,3 +580,31 @@ test("次の目標は別IDで達成済みの本人の目標にだけリンクす
     assert.equal(registerNext({...s,goals:[{...goal,...patch}]},input).createdGoal.previousGoalId,undefined);
   }
 });
+
+import { defaultInk, inks, readableInk, validInk, stampDays } from "../out/tests/domain/journal.js";
+
+test("手帳の配色は6桁の色だけを使い、淡色では白文字の読みやすさを確保", () => {
+  assert.equal(inks.length,6);
+  for (const value of ["red","#abc","#00000000","url(x)",null]) {
+    assert.equal(validInk(value),false);
+    assert.equal(readableInk(value),defaultInk);
+  }
+  for (const color of [...inks.map(i=>i[1]),"#ffffff","#ffff00","#00ffff","#00ff33","#000000"]) {
+    const rgb = readableInk(color).slice(1).match(/../g).map(hex=>parseInt(hex,16)/255);
+    const lum = rgb.reduce((sum,n,i)=>sum+[0.2126,0.7152,0.0722][i]*(n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4),0);
+    assert.ok(1.05/(lum+0.05)>=4.5);
+  }
+});
+
+test("花印は年をまたぐ7日間を表示し、当日の最後の達成を取り消したときだけ消える", () => {
+  const day = "2027-01-02";
+  const log = {userId:"a",completedAt:"2027-01-01T15:00:00Z"};
+  const earlier = {...log,completedAt:"2027-01-01T14:59:59Z"};
+  const other = {...log,userId:"b"};
+  const week = stampDays(day,[log,log,earlier,other],"a");
+  assert.equal(week[0].day,"2026-12-27");
+  assert.equal(week.length,7);
+  assert.deepEqual(week.filter(item=>item.marked).map(item=>item.day),["2027-01-01",day]);
+  assert.equal(stampDays(day,[log,other],"a").at(-1).marked,true);
+  assert.equal(stampDays(day,[other],"a").at(-1).marked,false);
+});

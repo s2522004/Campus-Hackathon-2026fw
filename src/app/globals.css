@@ -37,3 +37,68 @@ dialog {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The journal palette only applies inside the signed-in or demo app. */
+html[data-journal] {
+  --paper: #fffdf6;
+  --line: color-mix(in srgb, var(--ink) 18%, #ede7d9);
+  --color-indigo-50: color-mix(in srgb, var(--pigment) 7%, var(--paper));
+  --color-indigo-100: color-mix(in srgb, var(--pigment) 14%, var(--paper));
+  --color-indigo-200: color-mix(in srgb, var(--ink) 23%, var(--paper));
+  --color-indigo-300: color-mix(in srgb, var(--ink) 40%, var(--paper));
+  --color-indigo-400: color-mix(in srgb, var(--ink) 67%, white);
+  --color-indigo-500: var(--ink);
+  --color-indigo-600: var(--ink);
+  --color-indigo-700: color-mix(in srgb, var(--ink) 87%, black);
+  --color-indigo-800: color-mix(in srgb, var(--ink) 75%, black);
+  --color-indigo-900: color-mix(in srgb, var(--ink) 61%, black);
+  --color-indigo-950: color-mix(in srgb, var(--ink) 47%, black);
+  accent-color: var(--ink);
+}
+html[data-journal] body {
+  background-color: color-mix(in srgb, var(--pigment) 5%, #f6f3eb);
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 11%, transparent) .7px, transparent .9px);
+  background-size: 16px 16px;
+}
+html[data-journal] :focus-visible { outline-color: var(--ink); }
+html[data-journal] main h1 { font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif; }
+html[data-journal] main :where(.rounded-3xl.bg-white) {
+  background-color: var(--paper);
+  border-color: var(--line);
+  border-radius: 6px 14px 14px 6px;
+}
+.journal-title, .journal-sheet time {
+  font-family: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+.journal-sheet, .journal-page {
+  border: 1px solid var(--line);
+  border-radius: 5px 14px 14px 5px;
+  box-shadow: 0 3px 0 -1px var(--paper), 0 4px 0 -1px var(--line), 0 6px 14px #3c312209;
+  background: var(--paper);
+}
+.journal-sheet {
+  position: relative;
+  border-left: 6px solid var(--ink);
+  background-image: repeating-linear-gradient(0deg, transparent 0 25px, #85735712 25px 26px);
+}
+.journal-sheet::before {
+  content: "";
+  position: absolute;
+  width: 4.5rem;
+  height: 1rem;
+  top: -.5rem;
+  left: 18%;
+  transform: rotate(-4deg);
+  background: repeating-linear-gradient(45deg, #ffffff45 0 3px, transparent 3px 7px), color-mix(in srgb, var(--pigment) 38%, #e4d8ac);
+  opacity: .8;
+  pointer-events: none;
+}
+.flower-seal { color: var(--ink); transform: rotate(-12deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .flower-seal { animation: press-seal .28s ease-out; }
+  @keyframes press-seal {
+    0% { opacity: 0; transform: rotate(-20deg) scale(1.5); }
+    65% { opacity: 1; transform: rotate(-12deg) scale(.94); }
+    100% { transform: rotate(-12deg) scale(1); }
+  }
+}

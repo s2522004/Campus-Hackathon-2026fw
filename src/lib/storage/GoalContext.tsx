@@ -1,5 +1,6 @@
 "use client";
 
+import { validInk } from "@/domain/journal";
 import { continueGoal } from "@/domain/goals/continuation";
 import { finishGoal, type GoalSize } from "@/domain/goals/rewards";
 import { partnerSchema, type Partner } from "@/domain/avatar/partner";
@@ -68,6 +69,7 @@ type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "dead
 import type { ChangeShopItem, ShopRequest, Shop } from "@/domain/shop";
 
 interface GoalContextValue {
+  saveInk: (ink: string, done: (ok:boolean) => void) => void;
   followUp: (id: string, selection: string[] | null, day: string, done: (success: boolean) => void) => void;
   completeGoal: (goal: Goal, size: GoalSize, done: (saved: AppDataSnapshot | null) => void) => void;
   savePartner: (value: Partner | null, callback: (success: boolean) => void) => void;
@@ -243,6 +245,18 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
     },
     [onSave, snapshot]
   );
+
+  const saveInk: GoalContextValue["saveInk"] = (ink, done) => {
+    if (!validInk(ink) || saving) return done(false);
+    const next = { ...snapshot, ink };
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      done(saved.ink === ink);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else done(false);
+  };
 
   const savePartner: GoalContextValue["savePartner"] = (value, callback) => {
     if (saving) return callback(false);
@@ -569,6 +583,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
+    saveInk,
     savePartner,
     saveReport,
     changeFrequency,

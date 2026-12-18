@@ -19,7 +19,7 @@ export function frameStyle(id?: string | null) {
   switch (id) {
     case "frame_mint": return base + "border-emerald-400 bg-gradient-to-r from-emerald-100 to-teal-50 text-emerald-900";
     case "frame_sunset": return base + "border-rose-400 bg-gradient-to-r from-amber-100 via-orange-50 to-rose-200 text-rose-900";
-    case "frame_night": return base + "border-amber-300 bg-gradient-to-r from-indigo-950 via-violet-800 to-indigo-950 text-amber-100 before:content-['✦_'] after:content-['_✦']";
+    case "frame_night": return base + "border-amber-300 bg-gradient-to-r from-[#1e1a4d] via-violet-800 to-[#1e1a4d] text-amber-100 before:content-['✦_'] after:content-['_✦']";
     default: return "truncate text-slate-900";
   }
 }

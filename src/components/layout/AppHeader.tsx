@@ -1,8 +1,9 @@
 "use client";
 
+import { ThemePicker } from "@/components/journal/ThemePicker";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartColumn, CircleCheck, Home, PlusCircle, Sparkles, Target, UserRound, Volume2, VolumeX } from "lucide-react";
+import { ChartColumn, CircleCheck, Home, PlusCircle, NotebookPen, Target, UserRound, Volume2, VolumeX } from "lucide-react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { setSoundEnabled, useSoundEnabled } from "@/lib/sound/sfx";
 
@@ -24,10 +25,10 @@ export function AppHeader() {
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
       <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-2 px-3 py-1.5 sm:px-6 lg:min-h-16">
         <Link href="/" aria-label="Goal Evolution ホーム" className="flex min-h-11 min-w-0 items-center gap-2">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
-            <Sparkles className="size-5" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+            <NotebookPen className="size-5" />
           </span>
-          <span className="truncate text-sm font-bold tracking-tight sm:text-base">Goal Evolution</span>
+          <span className="journal-title text-base font-bold tracking-tight max-[375px]:hidden sm:text-lg">Goal Evolution</span>
         </Link>
         <nav aria-label="メイン" className="fixed inset-x-0 bottom-0 grid grid-cols-5 border-t border-slate-200 bg-white px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:static lg:flex lg:gap-1 lg:border-0 lg:p-0">
           {destinations.map(({href,label,icon:Icon}) => {
@@ -44,6 +45,7 @@ export function AppHeader() {
           {isHydrated && <span className="hidden rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-indigo-700 sm:inline lg:hidden xl:inline">
             Lv.{progress.level} · {progress.currentStage.name}
           </span>}
+          <ThemePicker />
           <button type="button" onClick={() => setSoundEnabled(!soundEnabled)} aria-pressed={soundEnabled}
             aria-label={soundEnabled ? "効果音をオフにする" : "効果音をオンにする"}
             title={soundEnabled ? "効果音：オン" : "効果音：オフ"}
@@ -53,7 +55,7 @@ export function AppHeader() {
           <Link href="/goals/new" aria-label="目標を作る"
             className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-sm font-semibold text-white hover:bg-indigo-700">
             <PlusCircle className="size-4 shrink-0" />
-            <span className="hidden min-[360px]:inline">目標を作る</span>
+            <span className="hidden min-[460px]:inline">目標を作る</span>
           </Link>
         </div>
       </div>
