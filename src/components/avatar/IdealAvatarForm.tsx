@@ -1,11 +1,12 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- data URL のプレビューを表示するため */
-import React, { useState, type ChangeEvent, type FormEvent } from "react";
+import React, { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { Camera, ImagePlus, Loader2, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { AvatarConfig } from "@/domain/types";
 import type { AvatarAppearance } from "@/domain/avatar/types";
 import {
+  AVATAR_GENDER_OPTIONS,
   AVATAR_GLASSES_OPTIONS,
   AVATAR_HAIR_COLORS,
   AVATAR_SKIN_TONES,
@@ -16,8 +17,9 @@ import {
 } from "@/domain/avatar/rules";
 import { compressImageDataUrl } from "@/lib/image/compressImage";
 import { cropFace } from "@/lib/image/cropFace";
-import { saveIdealSettings, saveReferencePhoto, useAvatarStudio } from "@/lib/storage/avatarStore";
-import { useAvatarGeneration } from "@/lib/avatar/useAvatarGeneration";
+import { saveIdealSettings, savePhotoConsent, saveReferencePhoto, useAvatarStudio } from "@/lib/storage/avatarStore";
+import { getGenerationKey, getResumableRun, useAvatarGeneration } from "@/lib/avatar/useAvatarGeneration";
+import { PROVIDER_LABELS, useAvatarQuota } from "@/lib/avatar/useAvatarQuota";
 import { CameraCapture } from "./CameraCapture";
 
 const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
@@ -32,6 +34,9 @@ interface IdealAvatarFormProps {
  * 理想の姿の設定フォーム。
  * 本人写真（任意・カメラ撮影 or 画像選択）・見た目の調整・今の見た目・理想の姿を入力し、全進化段階の画像を生成する。
  * 絵柄と背景は全員共通（ツヤを抑えた3D）、服装は進化段階ごと、顔と髪は写真に合わせる。
+ *
+ * 写真は外部の画像生成AIに送るので、撮影・選択の前に同意を確認する（同意を取り消すと写真も消す）。
+ * 途中で失敗したときは、同じ設定なら「○○から続きを作る」で、できた段階を作り直さずに続ける。
  */
 export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormProps) {
   const studio = useAvatarStudio();
@@ -57,6 +62,41 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
     }
   }
   const { generateAll, progress, error: generationError, isGenerating } = useAvatarGeneration();
+  const { quota, refresh: refreshQuota } = useAvatarQuota();
+  const consented = Boolean(studio.photoConsentAt);
+  const providerLabel = quota ? PROVIDER_LABELS[quota.provider] : PROVIDER_LABELS.cloudflare;
+
+  const style = studio.ideal?.style ?? DEFAULT_AVATAR_IMAGE_STYLE;
+  // 前回の途中から続けられるか（同じ設定のときだけ）
+  const generationKey = useMemo(
+    () =>
+      getGenerationKey({
+        avatarConfig,
+        ideal: { currentDescription: currentDescription.trim(), idealDescription: idealDescription.trim(), style, appearance },
+        referencePhoto: photo,
+      }),
+    [avatarConfig, currentDescription, idealDescription, style, appearance, photo],
+  );
+  const resumable = getResumableRun(studio.generationRun, generationKey);
+  const resumeStage = resumable ? findStageById(resumable.nextStageId) : null;
+  const stagesToMake = 4 - (resumable?.doneCount ?? 0);
+
+  function changeConsent(next: boolean) {
+    savePhotoConsent(next ? new Date().toISOString() : null);
+    // 同意を取り消したら、写真も消す（保存済みの写真も savePhotoConsent で消える）
+    if (!next) {
+      setPhoto(null);
+      setPhotoNotice(null);
+      setCameraOpen(false);
+    }
+  }
+
+  function deletePhoto() {
+    setPhoto(null);
+    setPhotoNotice(null);
+    // 保存済みの写真もすぐ消す（「保存してアバターを作る」を押すまで残らないように）
+    saveReferencePhoto(null);
+  }
 
   async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -86,10 +126,11 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
+    if (photo && !consented) return setFormError("写真を使うには、写真の取り扱いへの同意が必要です");
     const ideal = {
       currentDescription: currentDescription.trim(),
       idealDescription: idealDescription.trim(),
-      style: studio.ideal?.style ?? DEFAULT_AVATAR_IMAGE_STYLE,
+      style,
       appearance,
     };
     try {
@@ -99,6 +140,7 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
       return setFormError(err instanceof Error ? err.message : "保存に失敗しました");
     }
     const ok = await generateAll({ avatarConfig, ideal, referencePhoto: photo });
+    void refreshQuota();
     if (ok) onCompleted?.();
   }
 
@@ -130,24 +172,31 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
             <button
               type="button"
               onClick={() => setCameraOpen(true)}
-              disabled={cameraOpen}
+              disabled={cameraOpen || !consented}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <Camera className="h-4 w-4" />
               カメラで撮影
             </button>
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+            <label
+              className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 ${
+                consented ? "cursor-pointer hover:bg-slate-50" : "cursor-not-allowed opacity-50"
+              }`}
+            >
               <ImagePlus className="h-4 w-4" />
               写真を選ぶ
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={handlePhotoChange} />
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                onChange={handlePhotoChange}
+                disabled={!consented}
+              />
             </label>
             {photo && (
               <button
                 type="button"
-                onClick={() => {
-                  setPhoto(null);
-                  setPhotoNotice(null);
-                }}
+                onClick={deletePhoto}
                 className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-red-600"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -157,10 +206,40 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
           </div>
         </div>
         {photoNotice && <p className="text-sm text-amber-700">{photoNotice}</p>}
-        <p className="flex items-start gap-1.5 text-xs text-slate-500">
-          <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-600" />
-          写真はこの端末にだけ保存され、画像を作るときだけ AI に送られます。
-        </p>
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
+          <p className="flex items-center gap-1.5 font-semibold text-slate-800">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+            写真の取り扱い
+          </p>
+          <ul className="list-disc space-y-0.5 pl-5">
+            <li>写真はこの端末（ブラウザ）にだけ保存されます。</li>
+            {providerLabel ? (
+              <li>
+                アバターの画像を作るときだけ、<strong className="text-slate-800">外部の画像生成AIサービス「{providerLabel}」</strong>
+                に送られます。
+              </li>
+            ) : (
+              <li>今はデモ画像の設定なので、写真は外部に送られません。</li>
+            )}
+            <li>顔の切り抜きは、この端末の中で行います。</li>
+            <li>写真はいつでも削除できます。同意を取り消すと、保存した写真も削除されます。</li>
+          </ul>
+          <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-semibold text-slate-800">
+            <input
+              type="checkbox"
+              checked={consented}
+              onChange={(e) => changeConsent(e.target.checked)}
+              className="h-4 w-4 accent-indigo-600"
+            />
+            上の内容に同意して、写真を使う
+          </label>
+          {!consented && !photo && <p className="text-slate-500">同意すると、撮影・写真の選択ができます。写真なしでも作れます。</p>}
+          {!consented && photo && (
+            <p className="font-semibold text-amber-700">
+              保存されている写真を使うには、同意が必要です。使わない場合は「写真を削除」を押してください。
+            </p>
+          )}
+        </div>
         {cameraOpen && <CameraCapture onCapture={handleCameraCapture} onClose={() => setCameraOpen(false)} />}
       </section>
 
@@ -201,6 +280,27 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-16 text-sm font-semibold text-slate-700">性別</span>
+          {AVATAR_GENDER_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => setAppearance((a) => ({ ...a, gender: o.value }))}
+              aria-pressed={(appearance.gender ?? "photo") === o.value}
+              className={`rounded-full border px-3 py-1 text-sm ${
+                (appearance.gender ?? "photo") === o.value
+                  ? "border-indigo-600 bg-indigo-50 font-semibold text-indigo-700"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">
+          性別は、絵柄のせいで写真と違う見た目に描かれてしまうときに選んでください。
+        </p>
       </fieldset>
 
       {/* 今の見た目 */}
@@ -256,10 +356,19 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
 
       <div className="space-y-3">
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {!isGenerating && resumable && resumeStage && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {resumable.failed
+              ? `前回は「${resumeStage.name}」の画像を作るところで失敗しました。`
+              : `前回は「${resumeStage.name}」の画像を作る前に中断しました。`}
+            {resumable.doneCount > 0 && `できている${resumable.doneCount}段階は作り直さずに、`}
+            「{resumeStage.name}」から続きを作ります。
+          </p>
+        )}
 
         <button
           type="submit"
-          disabled={isGenerating || isProcessingPhoto || !idealDescription.trim()}
+          disabled={isGenerating || isProcessingPhoto || !idealDescription.trim() || (!!photo && !consented)}
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
         >
           {isGenerating ? (
@@ -270,11 +379,23 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
           ) : (
             <>
               <Sparkles className="h-4 w-4" />
-              保存してアバターを作る
+              {resumable && resumeStage ? `「${resumeStage.name}」から続きを作る` : "保存してアバターを作る"}
             </>
           )}
         </button>
-        <p className="text-center text-xs text-slate-500">4段階分の画像を作るので、少し時間がかかります</p>
+        <p className="text-center text-xs text-slate-500">
+          {stagesToMake}段階分の画像を作るので、少し時間がかかります
+          {quota?.limited && (
+            <>
+              （今日あと <strong className="text-slate-700">{quota.remaining}</strong> 回作れます。1段階で1回）
+            </>
+          )}
+        </p>
+        {quota?.limited && quota.remaining < stagesToMake && (
+          <p className="text-center text-xs font-semibold text-amber-700">
+            今日の残り回数では、途中までしか作れません。足りない分は、明日の朝9時以降に「続きを作る」で作れます。
+          </p>
+        )}
       </div>
     </form>
   );

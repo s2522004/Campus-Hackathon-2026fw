@@ -4,6 +4,8 @@
  *  1.4s〜1.9s : 画面が白くフラッシュ
  *  1.9s〜3.0s : 進化後の姿が拡大しながら登場し、光の粒が舞う
  *  2.6s〜     : 「〇〇に進化した！」の表示
+ *
+ * 最終段階（.final）だけの追加：金色の光、紙吹雪（2.0s〜）、トロフィー（2.4s〜）、「理想の自分に到達！」
  */
 .overlay {
   position: fixed;
@@ -156,4 +158,99 @@
   .flash, .sparkle, .glow { display: none; }
   .message, .sub { animation: fadeIn 0.3s ease-out 0.4s forwards; }
   .button { animation: fadeIn 0.3s ease-out 0.6s forwards; }
+}
+
+/* ---- 最終段階（理想の自分に到達）------------------------------------------ */
+
+.final {
+  background: radial-gradient(circle at 50% 40%, rgb(120 53 15 / 0.85), rgb(15 23 42 / 0.94) 55%, rgb(2 6 23 / 0.98));
+}
+
+.final .glow {
+  inset: -45%;
+  background: radial-gradient(circle, #fde68a 0%, rgb(251 191 36 / 0.55) 35%, transparent 68%);
+}
+
+.final .sparkle {
+  background: #fde68a;
+  box-shadow: 0 0 14px 5px #fbbf24;
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.piece {
+  position: absolute;
+  top: -20px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: confettiFall;
+  animation-timing-function: linear;
+  animation-iteration-count: 2;
+  animation-fill-mode: both;
+}
+
+.pieceWide {
+  width: 12px;
+  height: 8px;
+}
+
+.trophy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-top: 1.5rem;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fde68a, #f59e0b);
+  color: #78350f;
+  box-shadow: 0 0 24px 6px rgb(251 191 36 / 0.55);
+  opacity: 0;
+  animation: trophyPop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) 2.4s forwards;
+}
+
+.finalMessage {
+  margin-top: 0.75rem;
+  font-size: 1.75rem;
+  background: linear-gradient(90deg, #fde68a, #fbbf24, #fde68a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.stageNote {
+  margin-top: 0.5rem;
+  color: #fcd34d;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0;
+  animation: slideUp 0.6s ease-out 3s forwards;
+}
+
+.final .button {
+  background: linear-gradient(90deg, #fde68a, #fbbf24);
+  color: #78350f;
+}
+
+@keyframes confettiFall {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--drift), 105vh) rotate(var(--spin)); }
+}
+
+@keyframes trophyPop {
+  0% { opacity: 0; transform: scale(0.2) rotate(-20deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piece { display: none; }
 }

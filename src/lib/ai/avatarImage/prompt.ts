@@ -21,7 +21,13 @@
 import type { AvatarConfig } from "@/domain/types";
 import type { EvolutionStageDefinition } from "@/domain/progression/rules";
 import type { AvatarAppearance, AvatarPromptVariant } from "@/domain/avatar/types";
-import { AVATAR_HAIR_COLORS, AVATAR_SKIN_TONES, describeAvatarConfig, getIdealRatio } from "@/domain/avatar/rules";
+import {
+  AVATAR_GENDER_OPTIONS,
+  AVATAR_HAIR_COLORS,
+  AVATAR_SKIN_TONES,
+  describeAvatarConfig,
+  getIdealRatio,
+} from "@/domain/avatar/rules";
 
 export interface BuildAvatarImagePromptInput {
   stage: EvolutionStageDefinition;
@@ -168,6 +174,9 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
       `Image ${input.closeupImageIndex} is a close-up of the same person's face from the photo: use it to copy the exact shape of their eyes, eyebrows, nose and mouth.`,
     );
   }
+  // 見た目の性別を選んだときは、はっきり指定する（かわいい絵柄は女性っぽく描かれやすいため）
+  const gender = AVATAR_GENDER_OPTIONS.find((g) => g.value === appearance.gender)?.prompt;
+  if (gender) lines.push(gender);
   if (fixed.length > 0) lines.push(`Also: ${fixed.join(", ")}.`);
   if (currentDescription.trim()) lines.push(`Notes about the person's look: ${currentDescription.trim()}`);
 

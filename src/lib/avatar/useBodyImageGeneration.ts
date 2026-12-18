@@ -64,7 +64,8 @@ export function useBodyImageGeneration() {
       setRunningStage(params.stageIds[0] ?? "");
       setError(null);
       try {
-        const photo = await prepareReferenceImage(params.studio.referencePhoto);
+        // 写真は、外部に送ることに同意しているときだけ送る
+        const photo = await prepareReferenceImage(params.studio.photoConsentAt ? params.studio.referencePhoto : null);
         for (const stageId of params.stageIds) {
           const bust = params.studio.images[stageId];
           if (!bust) continue;

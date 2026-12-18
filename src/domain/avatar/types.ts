@@ -17,6 +17,8 @@ export type AvatarSkinTone = "photo" | "fair" | "light" | "medium" | "tan" | "de
 export type AvatarHairColor = "photo" | "black" | "darkBrown" | "brown" | "blonde" | "red" | "gray";
 /** メガネ。photo = 写真に合わせる */
 export type AvatarGlasses = "photo" | "on" | "off";
+/** 見た目の性別。かわいい絵柄は男性でも女性っぽく描かれやすいので、はっきり指定できるようにする */
+export type AvatarGender = "photo" | "male" | "female";
 
 /**
  * 見た目の調整。既定はすべて写真に合わせ、自分らしさを出したい人だけ変える。
@@ -26,6 +28,8 @@ export interface AvatarAppearance {
   skinTone: AvatarSkinTone;
   hairColor: AvatarHairColor;
   glasses: AvatarGlasses;
+  /** 見た目の性別（未設定 = 写真に合わせる。この項目を足す前に保存した設定のため） */
+  gender?: AvatarGender;
 }
 
 /**
@@ -93,6 +97,23 @@ export interface AvatarStudioData {
   images: Record<string, AvatarStageImage>;
   /** stageId → お部屋用の全身ちびキャラ画像（試作。images より古いものは使わない） */
   bodyImages?: Record<string, AvatarStageImage>;
+  /** 本人写真を外部の画像生成AIに送ることに同意した日時（未同意・取り消しは null） */
+  photoConsentAt?: string | null;
+  /**
+   * 4段階の画像を作っている途中の記録。途中で失敗・中断したとき、同じ設定なら続きから作る（無料枠の節約）。
+   * 全部できたら消す。
+   */
+  generationRun?: AvatarGenerationRun | null;
+}
+
+export interface AvatarGenerationRun {
+  /** 作るときの設定（写真・見た目・理想の姿など）から作った目印。設定が変わったら最初から作り直す */
+  key: string;
+  startedAt: string;
+  /** この回でできた段階 */
+  doneStageIds: string[];
+  /** 失敗した段階（中断しただけなら null） */
+  failedStageId: string | null;
 }
 
 /** POST /api/avatar/generate のリクエスト */
@@ -123,4 +144,16 @@ export interface AvatarImageGenerateResponse {
   imageDataUrl: string;
   prompt: string;
   provider: AvatarImageProviderName;
+  /** 今日あと何回作れるか（回数制限があるとき。デモ画像のときは数えない） */
+  remaining?: number;
+}
+
+/** GET /api/avatar/generate のレスポンス（今日あと何回作れるか） */
+export interface AvatarGenerationQuota {
+  /** 画像を作るサービス（写真の送り先の説明に使う） */
+  provider: AvatarImageProviderName;
+  /** 回数を数えているか（デモ画像のときは数えない） */
+  limited: boolean;
+  remaining: number;
+  limit: number;
 }
