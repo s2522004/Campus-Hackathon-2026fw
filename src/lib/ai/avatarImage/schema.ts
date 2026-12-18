@@ -26,9 +26,11 @@ export const avatarImageGenerateRequestSchema = z.object({
     .object({
       skinTone: z.enum(["photo", "fair", "light", "medium", "tan", "deep"]),
       hairColor: z.enum(["photo", "black", "darkBrown", "brown", "blonde", "red", "gray"]),
+      hairLength: z.enum(["photo", "veryShort", "short", "bob", "medium", "long"]).optional(),
       glasses: z.enum(["photo", "on", "off"]),
+      gender: z.enum(["photo", "male", "female"]).optional(),
     })
-    .default({ skinTone: "photo", hairColor: "photo", glasses: "photo" }),
+    .default({ skinTone: "photo", hairColor: "photo", hairLength: "photo", glasses: "photo", gender: "photo" }),
   referenceImage: imageDataUrl.nullable().optional(),
   templateImage: imageDataUrl.nullable().optional(),
   baseImage: imageDataUrl.nullable().optional(),

@@ -47,7 +47,8 @@ export function AvatarVariantCompare({ avatarConfig }: { avatarConfig: AvatarCon
 
   async function run() {
     const stage = getSortedStages()[0];
-    const photo = await prepareReferenceImage(studio.referencePhoto);
+    // 写真は、外部に送ることに同意しているときだけ送る
+    const photo = await prepareReferenceImage(studio.photoConsentAt ? studio.referencePhoto : null);
     setSentPhoto(photo);
     if (!photo) {
       setResults({});

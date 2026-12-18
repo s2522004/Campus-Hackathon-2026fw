@@ -18,7 +18,7 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { EvolutionStageDefinition } from "@/domain/progression/rules";
-import { removeBackground, removeFloorShadow, trimTransparent } from "@/lib/image/removeBackground";
+import { centerFigure, removeBackground, removeFloorShadow, trimTransparent } from "@/lib/image/removeBackground";
 import { elongateFigure } from "@/lib/image/elongateFigure";
 
 interface AvatarStage25DProps {
@@ -139,7 +139,9 @@ export function AvatarStage25D({
         if (fullBody) {
           // お部屋と同じ処理：背景・足元の影・余白を取り除き、人物だけの大きさにする
           // さらに、お部屋用のちびキャラ（約2.5頭身）を頭身の高い体つきに伸ばす（画像は作り直さない）
-          const canvas = elongateFigure(trimTransparent(removeFloorShadow(removeBackground(img))));
+          // 伸ばす前に、体の軸が左右の真ん中（魔法陣の中心）に来るようにそろえる
+          // （伸ばす処理は画像の真ん中を基準に細くするので、ずれたままだと頭と胴が左右にずれる）
+          const canvas = elongateFigure(centerFigure(trimTransparent(removeFloorShadow(removeBackground(img)))));
           const h = FULL_BODY_HEIGHT;
           const w = (h * canvas.width) / Math.max(1, canvas.height);
           bodyScale.x = w / CARD_SIZE;

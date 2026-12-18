@@ -4,8 +4,16 @@ import { config, localDemo } from "./config";
 import { verifiedUser } from "./server";
 
 export async function authorizeAI() {
-  if (localDemo) return true;
-  if (!config) return false;
+  return (await authorizedAIUser()) !== null;
+}
+
+/**
+ * AI を使ってよい人の ID（使えなければ null）。回数制限など「誰が使ったか」が必要なときに使う。
+ * ログインなしの開発モードでは、全員を "local-demo" として扱う。
+ */
+export async function authorizedAIUser(): Promise<string | null> {
+  if (localDemo) return "local-demo";
+  if (!config) return null;
   const jar = await cookies();
   const client = createServerClient(config.url, config.key, {
     cookies: {
@@ -15,5 +23,5 @@ export async function authorizeAI() {
       },
     },
   });
-  return Boolean(await verifiedUser(client));
+  return (await verifiedUser(client))?.id ?? null;
 }
