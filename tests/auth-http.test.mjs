@@ -129,6 +129,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/avatar/partner", "/login");
   await visit("/coach", "/login");
   await visit("/api/ai/coach",401,{message:"test"});
+  await visit("/records/album", "/login");
   await visit("/records", "/login");
   await visit("/habits", "/login");
   await visit("/api/avatar/generate", 401);
@@ -161,6 +162,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/",200);
   await visit("/",200);
   await visit("/habits",200);
+  await visit("/records/album",200);
   await visit("/records",200);
   const wizard = await visit("/goals/new",200);
   assert.doesNotMatch(await wizard.text(), /mock-key|GEMINI_API_KEY|OPENAI_API_KEY/);

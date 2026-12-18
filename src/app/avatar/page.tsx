@@ -61,6 +61,7 @@ export default function AvatarPage() {
   return (
     <div className="space-y-6">
       <AvatarRefreshNotice />
+      <Link href="/records/album" className="block rounded-2xl bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800">進化アルバム · 今の姿を撮影する →</Link>
       <Link href="/avatar/partner" className="block rounded-2xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">
         パートナーの動物・名前・性格を選ぶ →
       </Link>

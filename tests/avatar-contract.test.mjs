@@ -169,3 +169,32 @@ test("購入履歴は本人の支出だけを購入日時順に表示し、台�
   assert.deepEqual(purchaseHistory({profile:{id:"u"},expLogs}),[last,first]);
   assert.deepEqual(purchaseHistory({profile:{id:"u"},expLogs:[]}),[]);
 });
+
+import { albumPath, albumPhoto, captureDetails } from "../out/tests/domain/avatar/album.js";
+
+test("記念写真は撮影時の状態を保持し、元写真・生成指示・無関係の目標を含めない", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const state = {profile:{id,totalExp:200,displayName:"private"},referencePhoto:"private",prompt:"private",
+    goals:[{id:"g",title:"読書",status:"completed",userId:id},
+      {id:"other",title:"private",userId:"other",status:"completed"},{id:"active",status:"active",userId:id}],
+    shopState:{slots:{frame:"frame_mint"}},conditionState:{conditions:{...initialGrowth.conditions}},
+    partner:{speciesId:"cat",personalityId:"relaxed",name:"ミケ"}};
+  const stage = {id:"seedling",stageNumber:1,name:"新人"};
+  const raw = {...captureDetails(state,stage,2,"g"),id,version:1,image:"data:image/webp;base64,AAAA",
+    capturedAt:"2026-12-19T12:00:00.000Z",kind:"顔",comment:"記念"};
+  const photo = albumPhoto.parse(raw);
+  state.goals[0].title = "変更";
+  state.partner.name = "変更";
+  state.conditionState.conditions.overall = 0;
+  state.shopState.slots.frame = "frame_night";
+  assert.equal(photo.goal.title,"読書");
+  assert.equal(photo.partner.name,"ミケ");
+  assert.equal(photo.conditions.overall,100);
+  assert.deepEqual(photo.equipment,["frame_mint"]);
+  assert.doesNotMatch(JSON.stringify(photo),/private/);
+  for (const key of ["active","other","missing"]) assert.throws(() => captureDetails(state,stage,2,key));
+  for (const extra of [{image:"https://example.invalid"},{image:"data:image/svg+xml;base64,AAAA"},
+    {referencePhoto:"private"},{comment:"あ".repeat(201)}]) assert.equal(albumPhoto.safeParse({...raw,...extra}).success,false);
+  assert.equal(albumPath(id,id),id+"/"+id+".json");
+  assert.throws(() => albumPath(id,"../x"));
+});
