@@ -61,6 +61,9 @@ export default function AvatarPage() {
   return (
     <div className="space-y-6">
       <AvatarRefreshNotice />
+      <Link href="/avatar/partner" className="block rounded-2xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800">
+        パートナーの動物・名前・性格を選ぶ →
+      </Link>
       <Link href="/shop" className="block rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800">
         ショップ · 飾り枠や衣装、家具、背景を見る →
       </Link>

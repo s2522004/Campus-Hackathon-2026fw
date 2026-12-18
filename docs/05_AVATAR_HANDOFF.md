@@ -398,3 +398,18 @@ export function AvatarBridge({ sync, enqueue }: {
 | background_dusk | background | 夕暮れの丘 |
 
 同一枠には最大1点です。新商品の描画は未連携で、現時点のショップ表示はアイコンです。アバター側でモデル・ライセンス・装備・解除・再読み込みを検証し、チームで販売を決めた後に、DB管理者が対象商品のみ `public.shop_frames.released` を true に変更します。販売停止は false に戻します。販売を止めても購入済み品の装備は可能です。シークレット品はこの公開カタログに登録しません。
+
+## P5-D
+
+`partnerConfig(snapshot.partner)`（`src/domain/avatar/partner.ts`）から `AvatarConfigV1["partner"]` 相当の設定を取得できます。未選択・解除・不正値では null を返します。名前が空欄なら動物名を使います。着せ替えは未連携で equipmentBySlot は空です。3Dモデルは未選択時にも動作するようにしてください。
+
+| 動物 | speciesId | 初期personalityId |
+|---|---|---|
+| 犬 | dog | cheer |
+| 猫 | cat | relaxed |
+| フクロウ | owl | analytic |
+| うさぎ | rabbit | gentle |
+| キツネ | fox | strategic |
+| クマ | bear | steady |
+
+性格は動物と独立して変更できます。成長APIに名前は含めません。

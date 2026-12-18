@@ -1,3 +1,4 @@
+import { personality } from "../../domain/avatar/partner";
 import { z } from "zod";
 import { unsafeGoalText } from "./goalSafety";
 
@@ -5,6 +6,7 @@ const message = z.string().trim().min(1).max(500);
 const reply = z.string().trim().min(1).max(600);
 export const coachOutput = z.object({ reply }).strict();
 export const coachInput = z.object({
+  toneId: personality.optional(),
   message,
   previous: z.object({ message, reply }).strict().optional(),
   externalProvider: z.enum(["gemini", "openai"]),

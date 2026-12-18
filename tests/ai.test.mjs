@@ -461,3 +461,34 @@ test("目標横断の残り時間は優先度順で、自由枠を重複させ�
   assert.doesNotMatch(message,/秘密|非公開|legacy/);
   assert.equal(reviewStats(state,task,today).input.goalMinutes,150);
 });
+
+import { partnerConfig, partnerView, selectSpecies, species, voices } from "../out/tests/domain/avatar/partner.js";
+
+test("6種の初期性格と変更、未設定・不正データ、名前の扱い", () => {
+  assert.deepEqual(species.options.map(id => selectSpecies(id).personalityId),
+    ["cheer","relaxed","analytic","gentle","strategic","steady"]);
+  assert.equal(partnerConfig(undefined),null);
+  assert.equal(partnerConfig(selectSpecies("dog","  ")).name,"犬");
+  assert.equal(partnerView(selectSpecies("cat","a".repeat(25))),null);
+  assert.equal(partnerView({...selectSpecies("cat"),personalityId:"unknown"}),null);
+  const changed = {...selectSpecies("cat"," ミケ "),personalityId:"gentle"};
+  assert.equal(partnerView(changed).voice,voices.gentle);
+  assert.deepEqual(partnerConfig(changed),{...changed,name:"ミケ",equipmentBySlot:{}});
+});
+
+test("相談には固定の話し方だけを加え、名前・動物・任意指示を受け付けない", async () => {
+  process.env.GOAL_AI_PROVIDER = "gemini";
+  process.env.GEMINI_MODEL = "test-model";
+  const message = "習慣を続けたい";
+  const input = {message,externalProvider:"gemini",toneId:"analytic"};
+  for (const extra of [{speciesId:"owl"},{name:"秘密の名前"},{toneId:"任意の指示"}]) {
+    assert.equal(coachInput.safeParse({...input,...extra}).success,false);
+  }
+  reply = () => Response.json({candidates:[{content:{parts:[{text:JSON.stringify({reply:"一歩ずつ進みましょう。"})}]}}]});
+  const result = await generateCoach(coachInput.parse(input));
+  assert.equal(result.source,"gemini");
+  const prompt = JSON.parse(calls.at(-1).init.body).contents[0].parts[0].text;
+  assert.ok(prompt.includes(voices.analytic.tone));
+  assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)),{message});
+  assert.doesNotMatch(prompt,/analytic|owl|秘密の名前/);
+});

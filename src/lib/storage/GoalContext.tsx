@@ -1,5 +1,6 @@
 "use client";
 
+import { partnerSchema, type Partner } from "@/domain/avatar/partner";
 import { activateFrequencies, reserveFrequency } from "@/domain/tasks/frequencyReview";
 import { updateWeeklyReport, type WeeklyReport } from "@/domain/progression/weeklyReport";
 import { applyReview, type Suggestion } from "@/domain/tasks/review";
@@ -65,6 +66,7 @@ type GoalPatch = Partial<Pick<Goal, "title" | "category" | "description" | "dead
 import type { ChangeShopItem, ShopRequest, Shop } from "@/domain/shop";
 
 interface GoalContextValue {
+  savePartner: (value: Partner | null, callback: (success: boolean) => void) => void;
   changeShopItem?: (request: ShopRequest) => Promise<Shop>;
   snapshot: AppDataSnapshot;
   isHydrated: boolean;
@@ -237,6 +239,24 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
     },
     [onSave, snapshot]
   );
+
+  const savePartner: GoalContextValue["savePartner"] = (value, callback) => {
+    if (saving) return callback(false);
+    const next = { ...snapshot };
+    if (value === null) delete next.partner;
+    else {
+      const parsed = partnerSchema.safeParse(value);
+      if (!parsed.success) return callback(false);
+      next.partner = parsed.data;
+    }
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      callback(true);
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else callback(false);
+  };
 
   const saveReport: GoalContextValue["saveReport"] = (start, value, callback) => {
     const next = updateWeeklyReport(snapshot, start, formatLocalDate(), value);
@@ -518,6 +538,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, onShopItem, 
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
+    savePartner,
     saveReport,
     changeFrequency,
     approveReview,
