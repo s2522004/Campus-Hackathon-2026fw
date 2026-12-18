@@ -13,6 +13,9 @@ import { useAvatarCelebrationTrigger } from "@/lib/avatar/useAvatarReaction";
 import { clutterFromCleanliness } from "@/domain/avatar/linkedReaction";
 import { conditionBand } from "@/domain/progression/conditions";
 
+/** お部屋の壁の額縁に飾る絵（「黄昏の御茶ノ水」のロゴ。以前は今の段階の胸から上の画像） */
+const ROOM_PORTRAIT_URL = "/room/twilight-ochanomizu.svg";
+
 /**
  * 今の状態（レベル・進化段階・部屋の散らかり・AI 画像）からお部屋を表示する。
  * 下に「散らかり具合」のひとことを出す。
@@ -48,7 +51,7 @@ export function AvatarRoomView({
         stage={stage}
         avatarConfig={snapshot.profile.avatarConfig}
         clutterCount={clutter}
-        portraitUrl={studio.images[stage.id]?.dataUrl ?? null}
+        portraitUrl={ROOM_PORTRAIT_URL}
         bodyImageUrl={getDisplayBodyImage(studio, stage.id)?.dataUrl ?? null}
         celebrationTrigger={celebrationTrigger ?? ownTrigger}
         heightClassName={heightClassName}
