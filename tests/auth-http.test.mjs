@@ -153,6 +153,8 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   await visit("/",200);
   await visit("/",200);
   await visit("/habits",200);
+  const wizard = await visit("/goals/new",200);
+  assert.doesNotMatch(await wizard.text(), /mock-key|GEMINI_API_KEY|OPENAI_API_KEY/);
   const goal = { title: "資格を取る", category: "certification" };
   const questions = await (await visit("/api/ai/questions",200,goal)).json();
   assert.equal(questions.source, "local-fallback");

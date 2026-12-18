@@ -12,6 +12,7 @@ export const goalCategorySchema = z.enum([
 ]);
 
 export const questionsRequestSchema = z.object({
+  externalProvider: z.enum(["gemini", "openai"]).optional(),
   title: text.max(150),
   category: goalCategorySchema.default("other"),
   deadline: date.optional(),

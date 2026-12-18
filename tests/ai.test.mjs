@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateFollowUpQuestions, generateGoalPlan } from "../out/tests/lib/ai/planner.js";
+import { configuredGoalProvider, generateFollowUpQuestions, generateGoalPlan } from "../out/tests/lib/ai/planner.js";
 import { questionsResponseSchema, aiProposedPlanSchema, editedPlanSchema, planRequestSchema } from "../out/tests/lib/ai/schemas.js";
 import { startTaskReview } from "../out/tests/lib/ai/taskSuggestions.js";
 import { approvePlan } from "../out/tests/lib/storage/approvePlan.js";
@@ -125,21 +125,68 @@ test("AIからの確定タグ・重複候補・未知の候補・評価理由の
   }
 });
 
+test("モデル未指定、利用未選択、送信先の不一致、連絡先は外部へ送らない", async () => {
+  process.env.GOAL_AI_PROVIDER = "gemini";
+  delete process.env.GEMINI_MODEL;
+  assert.equal(configuredGoalProvider(), null);
+  const approved = { ...input, externalProvider: "gemini" };
+  await generateGoalPlan(approved);
+  process.env.GEMINI_MODEL = "test-model";
+  assert.equal(configuredGoalProvider(), "gemini");
+  await generateGoalPlan(input);
+  await generateFollowUpQuestions({ ...input, externalProvider: "openai" });
+  await generateFollowUpQuestions({ ...approved, title: "連絡先 test@example.com" });
+  await generateGoalPlan({ ...approved, answers: { q: "０９０－１２３４－５６７８" } });
+  const safe = await generateGoalPlan({ ...approved, title: "断食に挑戦" });
+  assert.doesNotMatch(JSON.stringify(safe), /断食/);
+  assert.equal(calls.length, 0);
+  delete process.env.GOAL_AI_PROVIDER;
+});
+
 test("明示した接続先だけを使い、429・タイムアウト・不正な出力は再送せずローカル案に戻る", async () => {
   const plan = await generateGoalPlan(input);
   for (const provider of ["gemini", "openai"]) {
     process.env.GOAL_AI_PROVIDER = provider;
+    process.env.GEMINI_MODEL = "test-model";
+    const approved = { ...input, externalProvider: provider, description: "秘密メモ",
+      criterion: "英語の発表", answers: { q1: "週末", q2: "" },
+      questionLabels: { q1: "時間帯", q2: "空欄の質問" } };
     const response = text => Response.json(provider === "gemini"
       ? { candidates: [{ content: { parts: [{ text }] } }] } : { choices: [{ message: { content: text } }] });
     reply = () => response(JSON.stringify(plan));
-    assert.equal((await generateGoalPlan(input)).source, provider);
+    assert.equal((await generateGoalPlan(approved)).source, provider);
     const { url, init } = calls.at(-1);
     assert.ok(init.signal instanceof AbortSignal);
+    assert.equal(init.redirect, "error");
+    if (provider === "gemini") {
+      const schema = JSON.parse(init.body).generationConfig.responseJsonSchema;
+      assert.ok(schema.properties.tasks.items.required.includes("evaluation"));
+      reply = () => Response.json({ candidates: [{ content: { parts: [
+        { thought: true, text: "ignored" }, { text: JSON.stringify(plan).slice(0, 40) },
+        { text: JSON.stringify(plan).slice(40) },
+      ] } }] });
+      assert.equal((await generateGoalPlan(approved)).source, provider);
+    }
+    assert.ok(init.body.includes("時間帯") && init.body.includes("英語の発表"));
+    assert.doesNotMatch(init.body, /秘密メモ|空欄の質問|mock-key/);
+    const questions = await generateFollowUpQuestions(input);
+    reply = () => response(JSON.stringify(questions));
+    assert.equal((await generateFollowUpQuestions(approved)).source, provider);
+    assert.doesNotMatch(calls.at(-1).init.body, /秘密メモ|英語の発表|時間帯/);
     assert.equal(new URL(url).hostname, provider === "gemini" ? "generativelanguage.googleapis.com" : "api.openai.com");
-    for (reply of [() => new Response(null, { status: 429 }), () => { throw new Error("Timeout"); },
-      () => response("{"), () => response(JSON.stringify({ ...plan, exp: 999 }))]) {
+    for (const [simulate, expected] of [
+      [() => new Response("秘密メモ", { status: 429 }), /429/],
+      [() => { throw new DOMException("秘密メモ", "TimeoutError"); }, /時間内/],
+      [() => response(JSON.stringify({ ...plan, coachingNote: "食事を抜く" })), /安全確認/],
+      [() => response("{"), /JSON/],
+      [() => response(JSON.stringify({ ...plan, exp: 999 })), /入力形式/],
+    ]) {
+      reply = simulate;
       const count = calls.length;
-      assert.equal((await generateGoalPlan(input)).source, "local-fallback");
+      const fallback = await generateGoalPlan(approved);
+      assert.equal(fallback.source, "local-fallback");
+      assert.match(fallback.fallbackReason, expected);
+      assert.doesNotMatch(fallback.fallbackReason, /秘密メモ|mock-key/);
       assert.equal(calls.length, count + 1);
     }
   }
