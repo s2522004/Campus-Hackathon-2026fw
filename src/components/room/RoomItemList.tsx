@@ -8,7 +8,7 @@ import { ROOM_ITEMS } from "@/domain/room/roomItems";
  * 家具の一覧。届いたものだけ名前を見せ、まだのものは「？？？」（何が届くかはお楽しみ）。
  * 届いたときは RoomGiftHost のプレゼント箱で開ける。
  */
-export function RoomItemList({ level, expToNextLevel }: { level: number; expToNextLevel: number }) {
+export function RoomItemList({ level, expToNextLevel }: { level: number; expToNextLevel: number | null }) {
   const unlockedCount = ROOM_ITEMS.filter((item) => item.unlockLevel <= level).length;
   const complete = unlockedCount === ROOM_ITEMS.length;
 
@@ -25,8 +25,12 @@ export function RoomItemList({ level, expToNextLevel }: { level: number; expToNe
             <>
               <p className="font-bold text-amber-900">レベルアップすると、お部屋に何かが届くかも…？</p>
               <p className="mt-0.5 text-slate-600">
-                次のレベルまであと <span className="font-bold text-indigo-600">{expToNextLevel} EXP</span>
-                。届いたプレゼントは開けてのお楽しみ！
+                {expToNextLevel !== null && (
+                  <>
+                    次のレベルまであと <span className="font-bold text-indigo-600">{expToNextLevel} EXP</span>。
+                  </>
+                )}
+                届いたプレゼントは開けてのお楽しみ！
               </p>
             </>
           )}

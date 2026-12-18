@@ -29,6 +29,7 @@ import { AvatarCompanion } from "@/components/avatar/AvatarCompanion";
 import { AvatarNameEditor } from "@/components/avatar/AvatarNameEditor";
 import { useHasAvatarImages } from "@/components/avatar/MainAvatarView";
 import { AvatarViewSwitcher } from "@/components/room/AvatarViewSwitcher";
+import { useAvatarCelebrationTrigger } from "@/lib/avatar/useAvatarReaction";
 import { AvatarRefreshNotice } from "@/components/avatar/AvatarRefreshNotice";
 import { AvatarCustomizerModal } from "@/components/avatar/AvatarCustomizerModal";
 
@@ -47,6 +48,8 @@ export default function HomePage() {
 
   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
   const hasAvatarImages = useHasAvatarImages();
+  // アバターが跳ねるきっかけ（タスク達成など。アバター連携のイベントも含む）
+  const avatarCelebration = useAvatarCelebrationTrigger();
 
   const goalMap = useMemo(() => {
     return new Map(snapshot.goals.map((g) => [g.id, g]));
@@ -135,7 +138,7 @@ export default function HomePage() {
               <AvatarViewSwitcher
                 avatarConfig={snapshot.profile.avatarConfig}
                 stage={progress.currentStage}
-                celebrationTrigger={celebration?.id ?? 0}
+                celebrationTrigger={avatarCelebration}
               >
                 <AvatarCompanion className="left-0 top-2" />
               </AvatarViewSwitcher>
