@@ -2,11 +2,29 @@
 
 目標達成に向けて AI が日々の小さなタスクを提案し、タスク達成で経験値（EXP）を獲得できる目標達成支援 Web アプリケーションの MVP 構成です。
 
-## 動画撮影用の模擬ログイン
+## 動画撮影と通常利用
 
-ほかの開発サーバーを停止して `npm run dev:video` を起動し、[撮影用ログイン](http://localhost:3200/login) を開きます。架空の `demo@example.com` と `GoalDemo2026!` が入力済みです。「メールでログイン」でホームに進み、撮り直しは同じリンクを開きます。タスクはこのブラウザに残ります。
+同じ作業フォルダでは先に起動中のサーバーを Ctrl+C で停止し、次のいずれかを実行します。追加SQLは不要です。
 
-撮影専用のローカルデモです。Cookieは画面遷移の演出用で、本人認証は行いません。実際の情報は入力しないでください。Supabaseへの登録・メール送信はなく、AIと画像生成はモックです。通常起動・本番ではこの模擬ログインは使えません。通常のログイン画面に撮影用の値が含まれないことを `npm run test:auth` で確認します。追加SQLは不要です。
+| 用途 | 起動方法 | ログイン画面 |
+|---|---|---|
+| 実際のAPIで撮影 | `npm run dev:video` | [localhost:3000](http://localhost:3000/login) |
+| 通常の開発 | `npm run dev` | [localhost:3000](http://localhost:3000/login) |
+| 通信なしでのリハーサル | `npm run dev:offline` | [localhost:3200](http://localhost:3200/login) |
+| このPCの本番ビルド | `npm run build && npm run start -- -H localhost -p 3000` | [localhost:3000](http://localhost:3000/login) |
+| 公開済みの本番 | サーバー起動不要 | [Goal Evolution](https://goal-evolution-2026fw.vercel.app/login) |
+
+- `dev:video` は模擬ログインと開発メール専用モードを無効化し、通常版と同じSupabase認証・保存、目標AI、アバター生成の設定を使います。接続先はローカルの環境変数で決まります。公開先の設定は別です。Supabaseの許可URLは `http://localhost:3000/auth/callback` を使います。
+- 撮影用には本人が確認できるメールで新規登録するか、既存のGoogle・確認済みメールでログインします。実際にデータが保存され、外部APIの利用枠を消費するため、テスト用の内容を使い、パスワードや個人情報は録画に映さないでください。目標作成で「この目標の質問・計画作成にGeminiを使う」を選び、生成結果の提供元を確認してください。未選択時や外部接続に失敗した場合はローカル案が使われます。
+- 以前の入力済み撮影版は `dev:offline` に移しました。架空の `demo@example.com` と `GoalDemo2026!` はこのモード専用です。本人認証は行わず、ブラウザ保存・AIと画像生成はモックです。撮り直しは同じログインURLを開きます。
+
+### Vercel公開時の確認
+
+2026-12-19 に Vercel CLI から `goal-evolution-2026fw` へ手動デプロイしました。この公開先へのGitHub自動デプロイは今回設定していません。変更を公開するときは同じVercelプロジェクトを指定してください。
+
+- Productionに `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`、`GOAL_AI_PROVIDER`、`GEMINI_MODEL`、`GEMINI_API_KEY`、`AVATAR_IMAGE_PROVIDER`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` を設定してデプロイします。秘密値はリポジトリに入れません。デモ用フラグは設定不要です。
+- SupabaseのRedirect URLsに `https://goal-evolution-2026fw.vercel.app/auth/callback` を追加し、ローカルの許可URLも残します。既存のSite URLを変更する場合はチームの利用先を確認してください。
+- 公開後は未ログインで `/login` が表示されること、`/api/growth` が401を返すことを確認します。撮影前にログインと保存を確認してください。画像生成の回数カウンターはサーバー単位です。サービス全体の利用上限は外部プロバイダー側でも管理してください。
 
 ## 審査前の動作・セキュリティ確認
 
@@ -421,7 +439,8 @@ Google 認証・API キー・3D モデルは不要です。出力の `example` �
 |---|---|
 | `npm run dev` | [Google・メールログイン](http://localhost:3000/login)。Supabase 設定が不足する場合は認証を停止 |
 | `npm run dev:email` | 開発用の確認済みメールと Google、実際の Supabase とモック AI |
-| `npm run dev:video` | localhost:3200 の動画撮影用模擬ログイン |
+| `npm run dev:video` | localhost:3000 の実認証・API撮影用 |
+| `npm run dev:offline` | localhost:3200 の模擬ログイン・モック撮影用 |
 | `npm run dev:demo` | localhost:3000 の従来のタスクデモ。クラウド接続なし |
 | `npm run dev:avatar` | 127.0.0.1:3100 の担当B用デモ |
 | `npm run test:auth` | 開発サーバーを停止して実行。模擬認証の HTTP テスト |

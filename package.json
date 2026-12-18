@@ -6,6 +6,7 @@
     "dev": "next dev",
     "dev:avatar": "node scripts/dev-mode.mjs",
     "dev:video": "node scripts/dev-mode.mjs video",
+    "dev:offline": "node scripts/dev-mode.mjs offline",
     "dev:demo": "node scripts/dev-mode.mjs demo",
     "test:auth": "node --test tests/auth-http.test.mjs",
     "dev:email": "node scripts/dev-mode.mjs email",
