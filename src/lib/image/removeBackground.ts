@@ -76,7 +76,7 @@ export function removeBackground(img: HTMLImageElement): HTMLCanvasElement {
   }
 
   // 人物から離れて残った小さな点（背景のノイズの消し残し）を背景にする
-  removeSmallIslands(mask, size, Math.round(size * size * 0.002));
+  removeSmallIslands(mask, size, size, Math.round(size * size * 0.002));
 
   // 人物に囲まれたすき間の背景（腕と胴の間・脚の間など）
   removeEnclosedBackground(mask, size, (idx) => diffToBg(idx * 4) < bgTolerance * 0.7, 30);
@@ -143,9 +143,9 @@ function removeEnclosedBackground(mask: Uint8Array, size: number, isBgLike: (idx
  * 背景でない部分（mask = 0）のかたまりのうち、minSize より小さいものを背景（mask = 1）にする。
  * いちばん大きいかたまり（人物）は、小さくても残す。
  */
-function removeSmallIslands(mask: Uint8Array, size: number, minSize: number) {
-  const label = new Int32Array(size * size).fill(-1);
-  const stack = new Int32Array(size * size);
+function removeSmallIslands(mask: Uint8Array, width: number, height: number, minSize: number) {
+  const label = new Int32Array(width * height).fill(-1);
+  const stack = new Int32Array(width * height);
   const components: number[][] = [];
   for (let start = 0; start < mask.length; start++) {
     if (mask[start] || label[start] >= 0) continue;
@@ -157,7 +157,7 @@ function removeSmallIslands(mask: Uint8Array, size: number, minSize: number) {
     while (top > 0) {
       const idx = stack[--top];
       members.push(idx);
-      const x = idx % size, y = (idx - x) / size;
+      const x = idx % width, y = (idx - x) / width;
       const visit = (n: number) => {
         if (!mask[n] && label[n] < 0) {
           label[n] = id;
@@ -165,9 +165,9 @@ function removeSmallIslands(mask: Uint8Array, size: number, minSize: number) {
         }
       };
       if (x > 0) visit(idx - 1);
-      if (x < size - 1) visit(idx + 1);
-      if (y > 0) visit(idx - size);
-      if (y < size - 1) visit(idx + size);
+      if (x < width - 1) visit(idx + 1);
+      if (y > 0) visit(idx - width);
+      if (y < height - 1) visit(idx + width);
     }
     components.push(members);
   }
@@ -218,15 +218,19 @@ export function removeFloorShadow(canvas: HTMLCanvasElement): HTMLCanvasElement 
   const figure = bottom - top;
 
   // ---- 1. 床の始まりを探す --------------------------------------------------
-  // 体の真ん中より下で、それまでのいちばん細い幅（脚）より急に広くなり、その下もずっと広い行
+  // 体の真ん中より下で、それまでのいちばん細い幅（脚）より急に広くなり、そこから人物の下端までずっと広い行。
+  // 「下端までずっと」を見るのは、細い首の下で腕のぶん広がる所などを床と間違えないため（腕は足元まで続かない）
   let floorTop = -1;
   let narrowest = Infinity;
-  for (let y = Math.round(top + figure * 0.45); y <= bottom - 4; y++) {
+  for (let y = Math.round(top + figure * 0.55); y <= bottom - 4; y++) {
     const w = rowWidth(y);
     if (w > 0) narrowest = Math.min(narrowest, w);
     if (!Number.isFinite(narrowest)) continue;
     const wide = (yy: number) => rowWidth(yy) > Math.max(narrowest * 1.8, narrowest + width * 0.12);
-    if (wide(y) && wide(y + 2) && wide(y + 4)) {
+    if (!(wide(y) && wide(y + 2) && wide(y + 4))) continue;
+    let wideRows = 0;
+    for (let yy = y; yy <= bottom; yy++) if (wide(yy)) wideRows++;
+    if (wideRows >= (bottom - y + 1) * 0.85) {
       floorTop = y;
       break;
     }
@@ -234,6 +238,7 @@ export function removeFloorShadow(canvas: HTMLCanvasElement): HTMLCanvasElement 
 
   if (floorTop < 0) {
     clearOutsideLegsAtBottom(px, width, top, bottom, figure, opaque);
+    clearSpecks(px, width, height);
     ctx.putImageData(imageData, 0, 0);
     return canvas;
   }
@@ -312,8 +317,21 @@ export function removeFloorShadow(canvas: HTMLCanvasElement): HTMLCanvasElement 
   }
 
   for (let i = 0; i < floorMask.length; i++) if (floorMask[i]) px[i * 4 + 3] = 0;
+  clearSpecks(px, width, height);
   ctx.putImageData(imageData, 0, 0);
   return canvas;
+}
+
+/**
+ * 床や影を消したあとに残った、人物から離れた小さなかけら（床の消し残しの線など）を透明にする。
+ * かけらが残ると、余白を切り落としたときに範囲が広がって人物が片側に寄って見える。
+ */
+function clearSpecks(px: Uint8ClampedArray, width: number, height: number) {
+  const mask = new Uint8Array(width * height); // 1 = 透明
+  for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 3] <= 128 ? 1 : 0;
+  const before = mask.slice();
+  removeSmallIslands(mask, width, height, Math.round(width * height * 0.002));
+  for (let i = 0; i < mask.length; i++) if (mask[i] && !before[i]) px[i * 4 + 3] = 0;
 }
 
 /** 床が見つからないとき：いちばん下の帯（足元）で、脚の幅より外にはみ出した影だけを消す */
@@ -360,6 +378,34 @@ function createCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas を使えません");
   return [canvas, ctx];
+}
+
+/**
+ * 人物が左右の真ん中に来るように、左右に透明な余白を足す（trimTransparent のあとに使う）。
+ * 真ん中は、頭と胴（上から 65% まで）の不透明な部分の重心で決める。
+ * 足元の向きや、片側だけに出た腕・かけらで左右の端がずれても、体の軸が真ん中に来る。
+ */
+export function centerFigure(source: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = source.getContext("2d");
+  if (!ctx) return source;
+  const { width, height } = source;
+  const px = ctx.getImageData(0, 0, width, height).data;
+  let sum = 0, weight = 0;
+  for (let y = 0; y < Math.round(height * 0.65); y++) {
+    for (let x = 0; x < width; x++) {
+      const a = px[(y * width + x) * 4 + 3];
+      if (a > 128) { sum += x * a; weight += a; }
+    }
+  }
+  if (weight === 0) return source;
+  const center = sum / weight + 0.5;
+  const half = Math.ceil(Math.max(center, width - center));
+  if (half * 2 - width < 2) return source; // ほぼ真ん中
+  const out = document.createElement("canvas");
+  out.width = half * 2;
+  out.height = height;
+  out.getContext("2d")?.drawImage(source, Math.round(half - center), 0);
+  return out;
 }
 
 /** 透明なまわりを切り落とす（全身画像の余白を取って、足元を画像の下ぴったりにする） */

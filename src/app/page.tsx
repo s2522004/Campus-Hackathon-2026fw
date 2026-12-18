@@ -140,7 +140,7 @@ export default function HomePage() {
                 stage={progress.currentStage}
                 celebrationTrigger={avatarCelebration}
               >
-                <AvatarCompanion className="left-0 top-2" />
+                <AvatarCompanion placement="above" />
               </AvatarViewSwitcher>
               <AvatarRefreshNotice className="mb-4" />
             </div>

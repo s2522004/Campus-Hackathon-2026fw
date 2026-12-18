@@ -18,6 +18,7 @@ export function RoomAvatarControls() {
   const studio = useAvatarStudio();
   const { generate, runningStageId, error } = useBodyImageGeneration();
   const stages = getSortedStages();
+  const runningStage = stages.find((s) => s.id === runningStageId) ?? null;
   const hasBust = Object.keys(studio.images).length > 0;
   const currentBody = getUsableBodyImage(studio, progress.currentStage.id);
 
@@ -51,9 +52,10 @@ export function RoomAvatarControls() {
         )}
       </div>
 
-      {runningStageId && (
+      {/* 次の段階の分を前もって作っているときは出さない（まだ到達していない段階の名前を見せない） */}
+      {runningStage && runningStage.stageNumber <= progress.currentStage.stageNumber && (
         <p className="text-xs text-indigo-600">
-          「{stages.find((s) => s.id === runningStageId)?.name}」の姿を作っています…（10〜20秒ほど）
+          「{runningStage.name}」の姿を作っています…（10〜20秒ほど）
         </p>
       )}
       {error && <p className="text-xs text-red-600">{error}</p>}
@@ -74,7 +76,7 @@ export function RoomAvatarControls() {
                   <img src={body.dataUrl} alt={`${s.name}の姿`} className="h-full w-full object-cover" />
                 ) : reached ? (
                   <span className="px-1 text-[10px] text-slate-400">
-                    {runningStageId === s.id ? "作成中…" : current ? "お部屋を開くと届きます" : "なし"}
+                    {runningStageId === s.id ? "作成中…" : current ? "まもなく届きます" : "なし"}
                   </span>
                 ) : (
                   <Lock className="h-4 w-4 text-slate-300" />

@@ -12,7 +12,7 @@ type View = "avatar" | "room";
 
 /**
  * 「アバター」と「お部屋」の表示を切り替える（最後に見たほうを覚えておく）。
- * children（応援ひとことの吹き出しなど）は表示エリアの上に重ねる。切り替えボタンとは重ならない。
+ * children（応援ひとことの吹き出しなど）は表示エリアの前に置く（上に並べても、重ねてもよい）。切り替えボタンとは重ならない。
  */
 export function AvatarViewSwitcher({
   avatarConfig,
@@ -59,12 +59,12 @@ export function AvatarViewSwitcher({
       </div>
       </div>
       <div className="relative">
+        {children}
         {view === "avatar" ? (
           <MainAvatarView avatarConfig={avatarConfig} stage={stage} celebrationTrigger={celebrationTrigger} />
         ) : (
           <AvatarRoomView celebrationTrigger={celebrationTrigger} />
         )}
-        {children}
       </div>
     </div>
   );

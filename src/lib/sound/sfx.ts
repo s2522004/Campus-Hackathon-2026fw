@@ -5,6 +5,7 @@
  *  - playTaskComplete : タスク完了（「ピコン」と鳴る短い音）
  *  - playLevelUp   : レベルアップ（「ピロリロリン」と上がる短いアルペジオ）
  *  - playEvolution : 進化（EvolutionOverlay の演出に合わせた 約3秒の音）
+ *  - playGoalAchieved : 最終段階（理想の自分）に到達（進化の音のあとに続く、お祝いのファンファーレ 約2.5秒）
  *
  * ブラウザは「ユーザー操作のあと」でないと音を鳴らせない。タスク完了ボタンを押した直後に鳴るので問題ない。
  * ミュート設定は localStorage に保存し、useSoundEnabled で画面から読める。
@@ -199,4 +200,42 @@ export function playEvolution(): void {
   });
   [72, 76, 79].forEach((n) => tone(ac, out, { freq: note(n), start: t + 2.32, duration: 1.0, type: "triangle", volume: 0.1 }));
   sparkle(ac, out, t + 1.9, 14, 1.2);
+}
+
+/**
+ * 最終段階（理想の自分）に到達：目標達成を祝うファンファーレ。
+ * 進化の音（playEvolution）が終わるころに鳴らす。
+ *   ド・ミ・ソ・ド〜（駆け上がり）→ 主和音を長く鳴らす → キラキラ
+ */
+export function playGoalAchieved(): void {
+  const ac = getContext();
+  if (!ac) return;
+  const out = master(ac, 0.8);
+  const t = ac.currentTime + 0.02;
+
+  // 駆け上がり（タタタ・ターン）
+  const run: [number, number, number][] = [
+    [72, 0, 0.14],
+    [76, 0.15, 0.14],
+    [79, 0.3, 0.14],
+    [84, 0.45, 0.7],
+  ];
+  run.forEach(([n, offset, duration]) => {
+    tone(ac, out, { freq: note(n), start: t + offset, duration, type: "square", volume: 0.05 });
+    tone(ac, out, { freq: note(n), start: t + offset, duration, type: "triangle", volume: 0.15 });
+  });
+  // 2回目は少し高く、明るく締める
+  const second: [number, number, number][] = [
+    [77, 1.0, 0.14],
+    [81, 1.15, 0.14],
+    [84, 1.3, 0.14],
+    [88, 1.45, 1.1],
+  ];
+  second.forEach(([n, offset, duration]) => {
+    tone(ac, out, { freq: note(n), start: t + offset, duration, type: "square", volume: 0.05 });
+    tone(ac, out, { freq: note(n), start: t + offset, duration, type: "triangle", volume: 0.15 });
+  });
+  // 主和音（低いほうで支える）
+  [48, 60, 64, 67].forEach((n) => tone(ac, out, { freq: note(n), start: t + 1.45, duration: 1.4, type: "triangle", volume: 0.09 }));
+  sparkle(ac, out, t + 1.45, 20, 1.2);
 }

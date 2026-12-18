@@ -10,6 +10,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type {
+  AvatarGenerationRun,
   AvatarStageImage,
   AvatarStudioData,
   IdealAvatarSettings,
@@ -86,6 +87,22 @@ export function saveIdealSettings(ideal: Omit<IdealAvatarSettings, "updatedAt">)
 
 export function saveReferencePhoto(dataUrl: string | null): void {
   commit({ ...getSnapshot(), referencePhoto: dataUrl });
+}
+
+/** 本人写真を外部の画像生成AIに送ることへの同意（null = 取り消し。取り消すと写真も消す） */
+export function savePhotoConsent(at: string | null): void {
+  const current = getSnapshot();
+  commit({ ...current, photoConsentAt: at, referencePhoto: at ? current.referencePhoto : null });
+}
+
+/** 4段階の画像を作っている途中の記録（null = 消す） */
+export function saveGenerationRun(run: AvatarGenerationRun | null): void {
+  commit({ ...getSnapshot(), generationRun: run });
+}
+
+/** 今の保存データ（フックの外で、最新の値を読みたいとき） */
+export function getAvatarStudio(): AvatarStudioData {
+  return getSnapshot();
 }
 
 export function saveStageImage(image: AvatarStageImage): void {

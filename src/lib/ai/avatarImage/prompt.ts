@@ -21,7 +21,14 @@
 import type { AvatarConfig } from "@/domain/types";
 import type { EvolutionStageDefinition } from "@/domain/progression/rules";
 import type { AvatarAppearance, AvatarPromptVariant } from "@/domain/avatar/types";
-import { AVATAR_HAIR_COLORS, AVATAR_SKIN_TONES, describeAvatarConfig, getIdealRatio } from "@/domain/avatar/rules";
+import {
+  AVATAR_GENDER_OPTIONS,
+  AVATAR_HAIR_LENGTHS,
+  AVATAR_HAIR_COLORS,
+  AVATAR_SKIN_TONES,
+  describeAvatarConfig,
+  getIdealRatio,
+} from "@/domain/avatar/rules";
 
 export interface BuildAvatarImagePromptInput {
   stage: EvolutionStageDefinition;
@@ -166,6 +173,16 @@ export function buildAvatarImagePrompt(input: BuildAvatarImagePromptInput): stri
   if (input.closeupImageIndex !== undefined) {
     lines.push(
       `Image ${input.closeupImageIndex} is a close-up of the same person's face from the photo: use it to copy the exact shape of their eyes, eyebrows, nose and mouth.`,
+    );
+  }
+  // 見た目の性別を選んだときは、はっきり指定する（かわいい絵柄は女性っぽく描かれやすいため）
+  const gender = AVATAR_GENDER_OPTIONS.find((g) => g.value === appearance.gender)?.prompt;
+  if (gender) lines.push(gender);
+  // 髪の長さを選んだときは、写真や元の画像より優先する（色・質感・前髪は写真のまま）
+  const hairLength = AVATAR_HAIR_LENGTHS.find((h) => h.value === appearance.hairLength)?.prompt;
+  if (hairLength) {
+    lines.push(
+      `Hair length (this overrides the photo and the other images): ${hairLength}. Keep their hair texture, parting and bangs like the photo.`,
     );
   }
   if (fixed.length > 0) lines.push(`Also: ${fixed.join(", ")}.`);
