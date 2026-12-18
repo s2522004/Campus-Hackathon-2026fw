@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <!-- 黄昏の御茶ノ水：夕焼けの神田川の谷・アーチ橋・谷をくぐる赤い電車・丘の上のドーム -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#241640"/>
+      <stop offset="1" stop-color="#140c26"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e1d5e"/>
+      <stop offset="0.38" stop-color="#7a3d8f"/>
+      <stop offset="0.66" stop-color="#e2705a"/>
+      <stop offset="0.86" stop-color="#ffb35e"/>
+      <stop offset="1" stop-color="#ffd98a"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.6" stop-color="#ffd37a"/>
+      <stop offset="1" stop-color="#ffb35e"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe2a0" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffb35e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f29a5c"/>
+      <stop offset="0.5" stop-color="#9c4a7e"/>
+      <stop offset="1" stop-color="#3a2160"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe3a3"/>
+      <stop offset="1" stop-color="#e9a95b"/>
+    </linearGradient>
+    <clipPath id="emblem">
+      <circle cx="256" cy="212" r="172"/>
+    </clipPath>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+
+  <g clip-path="url(#emblem)">
+    <!-- 空と太陽 -->
+    <rect x="80" y="36" width="352" height="360" fill="url(#sky)"/>
+    <circle cx="256" cy="246" r="110" fill="url(#glow)"/>
+    <circle cx="256" cy="250" r="56" fill="url(#sun)"/>
+    <!-- 小さな星 -->
+    <g fill="#fff7dc">
+      <circle cx="170" cy="92" r="1.8"/>
+      <circle cx="318" cy="78" r="1.4"/>
+      <circle cx="356" cy="118" r="1.8"/>
+      <circle cx="210" cy="70" r="1.2"/>
+      <circle cx="140" cy="130" r="1.2"/>
+    </g>
+
+    <!-- 遠くの街並み -->
+    <path d="M80 262 V236 h18 v-14 h14 v10 h16 v-22 h12 v26 h20 v-8 h14 v20 h22 v-10 h12 v30 Z
+             M300 262 v-24 h16 v-16 h10 v12 h18 v-8 h14 v20 h20 v-28 h14 v24 h22 v20 Z"
+          fill="#6b3570" opacity="0.75"/>
+
+    <!-- 丘の上のドーム -->
+    <g fill="#3b1f4f">
+      <rect x="334" y="212" width="56" height="52"/>
+      <rect x="346" y="196" width="32" height="18"/>
+      <path d="M344 198 Q362 150 380 198 Z"/>
+      <rect x="360.5" y="148" width="3" height="16"/>
+      <rect x="355" y="153" width="14" height="3"/>
+      <rect x="392" y="222" width="12" height="42"/>
+      <path d="M390 224 Q398 202 406 224 Z"/>
+    </g>
+
+    <!-- 両岸（谷） -->
+    <path d="M80 262 H132 C150 262 160 290 174 330 L180 400 H80 Z" fill="#2b1840"/>
+    <path d="M432 262 H380 C362 262 352 290 338 330 L332 400 H432 Z" fill="#2b1840"/>
+    <!-- 岸の木々 -->
+    <g fill="#24133a">
+      <circle cx="96" cy="262" r="16"/>
+      <circle cx="120" cy="266" r="13"/>
+      <circle cx="146" cy="278" r="11"/>
+      <circle cx="160" cy="300" r="9"/>
+      <circle cx="416" cy="262" r="16"/>
+      <circle cx="392" cy="268" r="12"/>
+      <circle cx="366" cy="282" r="10"/>
+      <circle cx="352" cy="304" r="8"/>
+    </g>
+
+    <!-- 川と夕日の照り返し -->
+    <rect x="80" y="330" width="352" height="70" fill="url(#river)"/>
+    <g fill="#ffe2a0" opacity="0.8">
+      <rect x="236" y="338" width="40" height="3" rx="1.5"/>
+      <rect x="244" y="348" width="24" height="3" rx="1.5"/>
+      <rect x="226" y="358" width="60" height="2.5" rx="1.25"/>
+      <rect x="248" y="368" width="16" height="2.5" rx="1.25"/>
+    </g>
+
+    <!-- 谷をくぐる赤い電車 -->
+    <rect x="150" y="314" width="212" height="5" fill="#2b1840"/>
+    <g>
+      <rect x="196" y="294" width="118" height="20" rx="5" fill="#e4473b"/>
+      <rect x="196" y="306" width="118" height="3" fill="#fff1e0"/>
+      <g fill="#ffe7b0">
+        <rect x="204" y="298" width="12" height="6" rx="1.5"/>
+        <rect x="222" y="298" width="12" height="6" rx="1.5"/>
+        <rect x="240" y="298" width="12" height="6" rx="1.5"/>
+        <rect x="258" y="298" width="12" height="6" rx="1.5"/>
+        <rect x="276" y="298" width="12" height="6" rx="1.5"/>
+        <rect x="294" y="298" width="12" height="6" rx="1.5"/>
+      </g>
+      <line x1="254" y1="294" x2="254" y2="314" stroke="#b8322a" stroke-width="2"/>
+    </g>
+
+    <!-- アーチの橋 -->
+    <g fill="none" stroke="#2b1840" stroke-linecap="round">
+      <path d="M128 336 Q256 236 384 336" stroke-width="9"/>
+      <g stroke-width="4">
+        <line x1="160" y1="262" x2="160" y2="312"/>
+        <line x1="190" y1="262" x2="190" y2="290"/>
+        <line x1="222" y1="262" x2="222" y2="276"/>
+        <line x1="290" y1="262" x2="290" y2="276"/>
+        <line x1="322" y1="262" x2="322" y2="290"/>
+        <line x1="352" y1="262" x2="352" y2="312"/>
+      </g>
+    </g>
+    <rect x="96" y="254" width="320" height="10" rx="2" fill="#2b1840"/>
+    <!-- 欄干の灯り -->
+    <g fill="#ffd98a">
+      <circle cx="140" cy="250" r="3"/>
+      <circle cx="200" cy="250" r="3"/>
+      <circle cx="312" cy="250" r="3"/>
+      <circle cx="372" cy="250" r="3"/>
+    </g>
+    <g stroke="#2b1840" stroke-width="2">
+      <line x1="140" y1="252" x2="140" y2="256"/>
+      <line x1="200" y1="252" x2="200" y2="256"/>
+      <line x1="312" y1="252" x2="312" y2="256"/>
+      <line x1="372" y1="252" x2="372" y2="256"/>
+    </g>
+  </g>
+
+  <!-- 丸い縁 -->
+  <circle cx="256" cy="212" r="172" fill="none" stroke="url(#gold)" stroke-width="6"/>
+  <circle cx="256" cy="212" r="182" fill="none" stroke="#e9a95b" stroke-width="1.5" opacity="0.6"/>
+
+  <!-- 文字 -->
+  <text x="256" y="446" text-anchor="middle" fill="url(#gold)"
+        font-family="'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif"
+        font-size="44" font-weight="600" letter-spacing="4">黄昏の御茶ノ水</text>
+  <line x1="150" y1="464" x2="362" y2="464" stroke="#e9a95b" stroke-width="1" opacity="0.7"/>
+  <text x="256" y="488" text-anchor="middle" fill="#f6d9a8"
+        font-family="'Avenir Next', 'Helvetica Neue', Arial, sans-serif"
+        font-size="15" letter-spacing="6">TWILIGHT OCHANOMIZU</text>
+</svg>
