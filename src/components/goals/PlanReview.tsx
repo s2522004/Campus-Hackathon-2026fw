@@ -1,7 +1,8 @@
 "use client";
 
 import { FrequencyReview } from "./FrequencyReview";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useGoalStore } from "@/lib/storage/GoalContext";
 import { available } from "@/domain/tasks/records";
 import { formatLocalDate } from "@/domain/tasks/schedule";
@@ -20,11 +21,20 @@ type Result = {
 
 export function PlanReview({ goalId, provider }: { goalId: string; provider: Provider }) {
   const { snapshot } = useGoalStore();
-  const [selected, select] = useState("");
-  const [open, setOpen] = useState(false);
   const tasks = snapshot.tasks.filter(t => t.goalId === goalId && available(snapshot, t) && reviewable(t));
+  const requested = useSearchParams().get("review");
+  const initial = tasks.find(t => t.id === requested)?.id ?? "";
+  const [selected, select] = useState(initial);
+  const [open, setOpen] = useState(Boolean(initial));
+  useEffect(() => {
+    if (initial) {
+      select(initial);
+      setOpen(true);
+      document.getElementById("plan-review")?.scrollIntoView({ block: "start" });
+    }
+  }, [initial]);
   const task = tasks.find(t => t.id === selected) ?? tasks[0];
-  return <section className="rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm">
+  return <section id="plan-review" className="scroll-mt-24 rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm">
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
       className="flex w-full items-center justify-between text-left font-bold text-indigo-800">
       計画を見直す<span className="text-sm">{open ? "閉じる" : "過去7日間を見る"}</span>

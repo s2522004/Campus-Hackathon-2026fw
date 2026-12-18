@@ -1,5 +1,6 @@
 "use client";
 
+import { reviewCandidates } from "@/domain/tasks/review";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
@@ -18,6 +19,7 @@ export default function RecordsPage() {
   const [offset, setOffset] = useState(0);
   const [selected, select] = useState("");
   const today = formatLocalDate();
+  const candidates = useMemo(() => reviewCandidates(snapshot, new Date(today + "T12:00:00")), [snapshot, today]);
   const end = moveDate(today, -offset);
   const records = useMemo(() => growthRecords(snapshot, end, length), [snapshot, end, length]);
 
@@ -53,6 +55,7 @@ export default function RecordsPage() {
       </div>
     </div>
     <Link href="/records/weekly" className="flex justify-between rounded-xl bg-indigo-50 p-4 font-semibold text-indigo-800">週間レポート・振り返り <ChevronRight /></Link>
+    <Link href="/coach" className="block text-sm font-semibold text-indigo-700">次の一歩をパートナーに相談する →</Link>
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -126,6 +129,20 @@ export default function RecordsPage() {
         </details>}
       </section>
       <aside className="space-y-5">
+        {candidates.length > 0 && <section className={card}>
+          <h2 className="font-bold">計画を見直してみませんか？</h2>
+          <p className="mt-1 text-xs text-slate-600">昨日までの7日間に未達成があったタスクです。選ぶと、時間や頻度を見直せます。</p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {candidates.map(({ task, done, missed }) => <li key={task.id}>
+              <Link className="block rounded-lg py-3 text-sm hover:bg-indigo-50"
+                href={`/goals/${task.goalId}?review=${encodeURIComponent(task.id)}#plan-review`}>
+                <span className="block truncate text-xs text-slate-500">{goals.find(g => g.id === task.goalId)?.title}</span>
+                <span className="block break-words font-semibold text-indigo-800">{task.title} →</span>
+                達成 {done}件 · 未達成 {missed}件
+              </Link>
+            </li>)}
+          </ul>
+        </section>}
         <section className="rounded-3xl bg-indigo-950 p-5 text-white">
           <h2 className="text-sm font-semibold text-indigo-200">現在の成長</h2>
           <div className="mt-2 flex items-baseline justify-between"><strong className="text-3xl">Lv.{progress.level}</strong>

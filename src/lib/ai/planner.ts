@@ -1,3 +1,4 @@
+import { coachOutput, localCoach, restrictedTopic, type CoachInput } from "./coach";
 import { localReport, weeklyText, type WeeklyInput } from "../../domain/progression/weeklyReport";
 import { frequencyOutput, localFrequency, type FrequencyInput } from "../../domain/tasks/frequencyReview";
 import { localReview, reviewOutput, type ReviewInput } from "../../domain/tasks/review";
@@ -521,4 +522,29 @@ activeDaysは達成した日数です。休息・スキップは除外済み。�
   } catch (error) {
     return { ...local, fallbackReason: fallbackReason(error) };
   }
+}
+
+export async function generateCoach(input: CoachInput) {
+  const { message, previous, externalProvider } = input;
+  const fallback = { source: "local", reply: localCoach(message) };
+  if ([message, previous?.message, previous?.reply].some(value => value && restrictedTopic(value))) {
+    return { ...fallback, notice: "安全確認のため外部AIへの送信を止めました。" };
+  }
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+あなたは目標達成を支える親しみやすい動物のパートナーです。previousは任意の直前の1往復です。
+messageの目標・習慣・時間管理の相談に日本語で共感し、無理のない具体的な一歩を提案してください。
+相談外の依頼は目標の話題に戻し、医療・食事制限・金融などの専門的な指示は避けてください。
+記録閲覧、タスク変更、報酬操作はできません。実行したと主張しないでください。
+JSON {"reply":"回答"} のみ。回答は600文字以内のプレーンテキスト。`, { message, previous });
+    if (result) {
+      const parsed = coachOutput.safeParse(parseJsonFromLlmText(result.text));
+      if (parsed.success && !restrictedTopic(parsed.data.reply)) {
+        return { source: result.provider, reply: parsed.data.reply };
+      }
+    }
+  } catch {
+    // Never echo provider errors or conversation contents.
+  }
+  return { ...fallback, notice: "外部AIの回答を利用できないため、定型のヒントを表示します。" };
 }

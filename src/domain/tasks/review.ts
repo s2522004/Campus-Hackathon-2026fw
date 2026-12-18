@@ -44,22 +44,45 @@ function offset(now: Date, days: number) {
   return date;
 }
 
-export function reviewStats(state: AppDataSnapshot, task: Task, now = new Date()) {
+function reviewHistory(state: AppDataSnapshot, now: Date) {
   const start = formatLocalDate(offset(now, -7));
   const end = formatLocalDate(offset(now, -1));
-  const done = new Set<string>();
   const completed = new Set<string>();
+  const done = new Map<string, Set<string>>();
+  const missed = new Map<string, Set<string>>();
+  const tasks = new Map(state.tasks.map(t => [t.id, t]));
+  function add(index: Map<string, Set<string>>, id: string, key: string) {
+    const keys = index.get(id) ?? new Set<string>();
+    keys.add(key);
+    index.set(id, keys);
+  }
   for (const log of state.taskLogs) {
     if (log.userId !== state.profile.id) continue;
     completed.add(JSON.stringify([log.taskId, log.periodKey]));
-    if (log.taskId !== task.id) continue;
     const day = formatLocalDate(new Date(log.completedAt));
-    if (day >= start && day <= end) done.add(log.periodKey);
+    if (day >= start && day <= end) add(done, log.taskId, log.periodKey);
   }
-  const missed = new Set((state.missed ?? []).filter(m =>
-    m.taskId === task.id && m.day >= start && m.day <= end && !done.has(m.key) &&
-    !task.exceptions?.some(e => e.day === m.day && e.key === m.key)).map(m => m.key));
+  for (const m of state.missed ?? []) {
+    if (m.day < start || m.day > end || completed.has(JSON.stringify([m.taskId, m.key]))) continue;
+    if (tasks.get(m.taskId)?.exceptions?.some(e => e.day === m.day && e.key === m.key)) continue;
+    add(missed, m.taskId, m.key);
+  }
+  const counts = (id: string) => ({
+    done: done.get(id)?.size ?? 0, missed: missed.get(id)?.size ?? 0,
+  });
+  return { start, end, completed, counts };
+}
 
+export function reviewCandidates(state: AppDataSnapshot, now = new Date()) {
+  const { counts } = reviewHistory(state, now);
+  return state.tasks.filter(t => t.goalId && reviewable(t) && available(state, t))
+    .map(task => ({ task, ...counts(task.id) }))
+    .filter(row => row.missed > 0)
+    .sort((a, b) => b.missed - a.missed);
+}
+
+export function reviewStats(state: AppDataSnapshot, task: Task, now = new Date()) {
+  const { start, end, completed, counts } = reviewHistory(state, now);
   // Count each remaining slot once, including weekly slots that span several days.
   let goalMinutes = 0, otherMinutes = 0, slots = 0, unknown = 0;
   for (const t of state.tasks) {
@@ -76,7 +99,7 @@ export function reviewStats(state: AppDataSnapshot, task: Task, now = new Date()
     else otherMinutes += keys.size * t.evaluation.minutes;
   }
   return { start, end, slots, unknown, input: {
-    done: done.size, missed: missed.size, goalMinutes, otherMinutes,
+    ...counts(task.id), goalMinutes, otherMinutes,
     minutes: task.evaluation!.minutes, difficulty: task.evaluation!.difficulty,
   }};
 }

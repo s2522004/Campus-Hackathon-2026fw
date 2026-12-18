@@ -373,3 +373,64 @@ test("週間レポートは本人の選択時だけ2週の集計を送信", asyn
   reply = () => Response.json({});
   assert.equal((await generateWeeklyReport(request)).source,"local-fallback");
 });
+
+import { reviewCandidates } from "../out/tests/domain/tasks/review.js";
+
+test("見直し候補は有効な目標タスクだけを未達成数順に表示し、詳細の集計と一致", () => {
+  const state = reviewFixture();
+  state.tasks.push({...state.tasks[0],id:"old",evaluation:undefined});
+  for (const taskId of ["inactive","habit","old","w"]) {
+    for (const day of ["2026-12-09","2026-12-10"]) state.missed.push({taskId,day,key:day});
+  }
+  state.missed.push({taskId:"t",day:"2026-12-08",key:"2026-12-08"});
+  const rows = reviewCandidates(state,today);
+  assert.deepEqual(rows.map(r => [r.task.id,r.done,r.missed]), [["w",0,2],["t",2,1]]);
+  for (const row of rows) {
+    const {input} = reviewStats(state,row.task,today);
+    assert.equal(input.done,row.done);
+    assert.equal(input.missed,row.missed);
+  }
+  state.missed = [];
+  assert.deepEqual(reviewCandidates(state,today),[]);
+});
+
+import { generateCoach } from "../out/tests/lib/ai/planner.js";
+import { coachInput, localCoach } from "../out/tests/lib/ai/coach.js";
+
+test("相談は今回の入力と明示した1往復だけを送る", async () => {
+  process.env.GOAL_AI_PROVIDER = "gemini";
+  process.env.GEMINI_MODEL = "test-model";
+  const message = "忙しい日はどうしよう";
+  const previous = {message:"続けたい",reply:"少しずつ試しましょう"};
+  const input = {message,externalProvider:"gemini"};
+  assert.match(localCoach(message),/5分/);
+  for (const extra of [{memo:"private"},{message:" "},{message:"あ".repeat(501)},
+    {previous:[previous]},{previous:{...previous,userId:"private"}}]) {
+    assert.equal(coachInput.safeParse({...input,...extra}).success,false);
+  }
+  reply = () => Response.json({candidates:[{content:{parts:[{text:JSON.stringify({reply:"まず一つ選ぼう。"})}]}}]});
+  for (const payload of [{message},{message,previous}]) {
+    const result = await generateCoach({...input,...payload});
+    assert.equal(result.source,"gemini");
+    const prompt = JSON.parse(calls.at(-1).init.body).contents[0].parts[0].text;
+    assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)),payload);
+  }
+});
+
+test("相談の送信前チェックと回答検証、通信失敗時の代替", async () => {
+  const input = {message:"習慣を続けたい",externalProvider:"gemini"};
+  const before = calls.length;
+  for (const fields of [{message:"user@example.com"},{message:"投資の銘柄"},
+    {previous:{message:"前回",reply:"断食"}}]) {
+    assert.equal((await generateCoach({...input,...fields})).source,"local");
+  }
+  assert.equal(calls.length,before);
+  for (const value of [{reply:"断食"},{reply:"ok",coins:100},{reply:"あ".repeat(601)}]) {
+    reply = () => Response.json({candidates:[{content:{parts:[{text:JSON.stringify(value)}]}}]});
+    assert.equal((await generateCoach(input)).source,"local");
+  }
+  reply = () => {throw new Error("private");};
+  const fallback = await generateCoach(input);
+  assert.equal(fallback.source,"local");
+  assert.doesNotMatch(JSON.stringify(fallback),/private/);
+});
