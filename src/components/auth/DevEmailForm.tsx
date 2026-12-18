@@ -1,0 +1,70 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { getSupabaseClient } from "@/lib/supabase/client";
+
+export function DevEmailForm() {
+  const [signup, setSignup] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const client = getSupabaseClient();
+    if (!client || busy) return;
+    const values = new FormData(form);
+    const credentials = {
+      email: String(values.get("email")).trim(),
+      password: String(values.get("password")),
+    };
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = signup
+        ? await client.auth.signUp({
+            ...credentials, options: { emailRedirectTo: location.origin + "/auth/callback" },
+          })
+        : await client.auth.signInWithPassword(credentials);
+      if (result.error) {
+        setMessage(result.error.status === 429
+          ? "試行回数の上限に達しました。時間をおいて再度お試しください。"
+          : signup ? "登録できませんでした。入力内容とメール認証の設定を確認してください。"
+            : "ログインできませんでした。入力内容と確認メールをご確認ください。");
+      } else if (result.data.session) {
+        location.replace("/");
+      } else if (signup) {
+        setMessage("確認メールが届いたら、このブラウザでリンクを開いてください。登録済みの方はログインしてください。");
+        form.reset();
+        setSignup(false);
+      }
+    } catch {
+      setMessage("通信できませんでした。接続を確認して再度お試しください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-6 space-y-4 border-t pt-5 text-left text-sm">
+      <p className="font-semibold text-indigo-700">開発用アカウント · {signup ? "新規登録" : "ログイン"}</p>
+      <label className="block">メールアドレス
+        <input className="mt-1 w-full rounded-xl border p-3 text-base" type="email" name="email"
+          required autoComplete="email" disabled={busy} />
+      </label>
+      <label className="block">パスワード{signup && "（8文字以上）"}
+        <input className="mt-1 w-full rounded-xl border p-3 text-base" type="password" name="password"
+          required minLength={signup ? 8 : undefined} autoComplete={signup ? "new-password" : "current-password"}
+          disabled={busy} />
+      </label>
+      <button className="w-full rounded-xl bg-indigo-700 py-3 font-semibold text-white disabled:opacity-60" disabled={busy}>
+        {busy ? "送信中…" : signup ? "確認メールを送信" : "メールでログイン"}
+      </button>
+      <button type="button" className="text-indigo-700 underline" disabled={busy}
+        onClick={() => { setSignup(!signup); setMessage(""); }}>
+        {signup ? "ログインに戻る" : "テスト用アカウントを作成"}
+      </button>
+      <p role="status" className="text-slate-700">{message}</p>
+    </form>
+  );
+}

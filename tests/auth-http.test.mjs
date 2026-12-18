@@ -1,0 +1,197 @@
+// Loopback-only fake Supabase. Neither credentials nor browser cookies are printed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { createBrowserClient } from "@supabase/ssr";
+
+async function listen(server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server.address().port;
+}
+
+test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mock)", {
+  timeout: 90000,
+}, async t => {
+  let complete = false;
+  let broken = false;
+  let logins = 0;
+  let refreshes = 0;
+  let expireSoon = false;
+  const user = { id: "11111111-1111-1111-1111-111111111111", app_metadata: { provider: "google" },
+    user_metadata: {}, email_confirmed_at: "2026-12-17T00:00:00Z" };
+  let ledger = "absent";
+  let account = { revision: 1, snapshot: {
+    profile: {id:user.id,totalExp:190}, goals:[], milestones:[], taskLogs:[], expLogs:[],
+    tasks: [{ id:"walk", userId:user.id, kind:"habit", goalId:null, milestoneId:null, isActive:true,
+      title:"散歩", frequencyType:"once", expReward:500,
+      evaluation:{ minutes:15, difficulty:3, contribution:4 } }],
+  }};
+  const fake = createServer(async (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    const path = req.url.split("?")[0];
+    if (path === "/auth/v1/token") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const { code_verifier, auth_code } = JSON.parse(raw);
+      if (req.url.includes("grant_type=refresh_token")) {
+        refreshes++;
+        expireSoon = false;
+      } else if (!code_verifier || auth_code !== "test-only") {
+        res.writeHead(400).end(JSON.stringify({ message: "invalid test request" }));
+        return;
+      }
+      res.end(JSON.stringify({ user, access_token: "local.fake.token", refresh_token: "local-only",
+        token_type: "bearer", expires_in: expireSoon ? 2 : 3600 }));
+    } else if (path === "/auth/v1/user") res.end(JSON.stringify(user));
+    else if (path === "/auth/v1/logout") res.writeHead(204).end();
+    else if (path === "/rest/v1/rpc/initialize_account") {
+      logins++;
+      if (broken) res.writeHead(400).end(JSON.stringify({ message: "test failure" }));
+      else res.end(JSON.stringify(complete));
+    } else if (path === "/rest/v1/rpc/record_task_reward") {
+      if (ledger === "absent") res.writeHead(404).end(JSON.stringify({code:"PGRST202"}));
+      else if (ledger === "conflict") res.writeHead(400).end(JSON.stringify({code:"P0001"}));
+      else res.end(JSON.stringify({...account,netCoin:126}));
+    } else if (path === "/rest/v1/user_growth") {
+      const query = new URL(req.url, "http://localhost").searchParams;
+      if (query.get("owner_id") !== "eq." + user.id) return res.writeHead(403).end("{}");
+      res.end(JSON.stringify({ net_coin: 100 }));
+    } else if (path === "/rest/v1/account_state") {
+      const query = new URL(req.url, "http://localhost").searchParams;
+      if (query.get("user_id") !== "eq." + user.id) return res.writeHead(403).end("{}");
+      if (req.method === "PATCH") {
+        let raw = "";
+        for await (const chunk of req) raw += chunk;
+        if (query.get("revision") !== "eq." + account.revision) return res.end("[]");
+        account = JSON.parse(raw);
+        return res.end(JSON.stringify([{revision:account.revision}]));
+      }
+      res.end(JSON.stringify([account]));
+    } else if (path === "/rest/v1/profiles") {
+      res.end(JSON.stringify([{ onboarding_completed: complete, account_created_at: "2026-12-17T00:00:00Z" }]));
+    } else res.writeHead(404).end("{}");
+  });
+  const url = "http://127.0.0.1:" + await listen(fake);
+  t.after(() => fake.close());
+  const key = "sb_publishable_mock";
+  const tmp = createServer();
+  const port = await listen(tmp);
+  await new Promise(resolve => tmp.close(resolve));
+  const app = "http://localhost:" + port;
+  const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
+  const child = spawn(process.execPath, [next, "dev", "-H", "localhost", "-p", String(port)], {
+    stdio: "ignore",
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
+      NEXT_PUBLIC_AVATAR_DEMO: "0", NEXT_PUBLIC_LOCAL_DEMO: "0", NEXT_PUBLIC_DEV_EMAIL: "0", NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  t.after(() => child.kill("SIGTERM"));
+  const jar = new Map();
+  const browser = createBrowserClient(url, key, {
+    auth: { autoRefreshToken: false, detectSessionInUrl: false }, isSingleton: false,
+    cookies: {
+      getAll: () => Array.from(jar, ([name, value]) => ({ name, value })),
+      setAll: changes => changes.forEach(({ name, value }) => value ? jar.set(name, value) : jar.delete(name)),
+    },
+  });
+  async function visit(path, expected, body) {
+    const response = await fetch(app + path, {
+      ...(body && { method:"POST", body:JSON.stringify(body) }),
+      redirect: "manual",
+      headers: { cookie: Array.from(jar, ([k,v]) => k + "=" + encodeURIComponent(v)).join("; ") },
+    });
+    for (const entry of response.headers.getSetCookie()) {
+      const [name, value] = entry.split(";")[0].split("=");
+      if (value) jar.set(name, decodeURIComponent(value));
+      else jar.delete(name);
+    }
+    if (typeof expected === "number") assert.equal(response.status, expected, path);
+    else {
+      assert.ok([303,307].includes(response.status), path + " status " + response.status);
+      const dest = new URL(response.headers.get("location"), app);
+      assert.equal(dest.origin, app);
+      assert.equal(dest.pathname + dest.search, expected, path);
+    }
+    return response;
+  }
+  for (let n=0; n<100; n++) {
+    if (child.exitCode !== null) throw Error("Next server exited");
+    if (await fetch(app + "/login").catch(() => null)) break;
+    await delay(150);
+  }
+  assert.match(await (await visit("/login",200)).text(), /Googleでログイン/);
+  await visit("/", "/login");
+  await visit("/goals/new", "/login");
+  await visit("/habits", "/login");
+  await visit("/api/avatar/generate", 401);
+  assert.equal((await (await visit("/api/growth",401)).json()).code, "SESSION_REQUIRED");
+  await visit("/api/tasks/record",401,{});
+  await visit("/auth/callback?next=https://example.invalid", "/login?error=missing");
+  await visit("/auth/callback?error=access_denied", "/login?error=cancelled");
+  async function login(expected) {
+    await browser.auth.signInWithOAuth({ provider: "google", options: {
+      redirectTo: app + "/auth/callback", skipBrowserRedirect: true,
+    } });
+    const res = await visit("/auth/callback?code=test-only&next=https://example.invalid", expected);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+  }
+  broken = true;
+  await login("/login?error=setup");
+  broken = false;
+  await login("/onboarding");
+  await visit("/onboarding",200);
+  await visit("/","/onboarding");
+  await visit("/habits","/onboarding");
+  await visit("/api/ai/plan",403);
+  assert.equal((await (await visit("/api/growth",403)).json()).code, "ONBOARDING_REQUIRED");
+  complete = true;
+  await visit("/onboarding","/");
+  await visit("/",200);
+  await visit("/",200);
+  await visit("/habits",200);
+  const response = await visit("/api/growth?userId=other",200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const growth = await response.json();
+  assert.equal(growth.userId,user.id);
+  assert.equal(growth.totalExp,190);
+  assert.equal(growth.coins,100);
+  assert.ok(!("tasks" in growth || "profile" in growth));
+  const endpoint = "/api/tasks/record";
+  const command = { revision:1, operationId:"op1", taskId:"walk", key:"once",
+    timeZone:"UTC", day:new Date().toISOString().slice(0,10), action:"complete" };
+  await visit(endpoint,400,{...command,expReward:500});
+  await visit(endpoint,400,{...command,userId:user.id});
+  await visit(endpoint,200,command);
+  await visit(endpoint,200,command);
+  assert.equal(account.revision,2);
+  await visit("/api/growth",409);
+  assert.equal(account.snapshot.profile.totalExp,250);
+  const logId = account.snapshot.taskLogs[0].id;
+  await visit(endpoint,409,{...command,operationId:"op2"});
+  const undo = {...command,revision:2,operationId:"undo",action:"undo",logId};
+  await visit(endpoint,200,undo);
+  assert.equal(account.snapshot.profile.totalExp,190);
+  const parallel = await Promise.all(["p1","p2"].map(operationId => fetch(app + endpoint, {
+    method:"POST", body:JSON.stringify({...command,revision:3,operationId}),
+    headers:{cookie:Array.from(jar, ([k,v])=> k+"="+encodeURIComponent(v)).join("; ")},
+  })));
+  assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409]);
+  assert.equal(account.snapshot.profile.totalExp,250);
+  assert.equal(account.snapshot.taskLogs.length,1);
+  ledger = "conflict";
+  await visit(endpoint,409,{...command,revision:4,operationId:"rejected"});
+  ledger = "ready";
+  assert.equal((await (await visit(endpoint,200,command)).json()).netCoin,126);
+  expireSoon = true;
+  await login("/");
+  await visit("/",200);
+  assert.ok(refreshes > 0);
+  assert.equal(logins,3);
+  const { error } = await browser.auth.signOut({ scope: "local" });
+  assert.equal(error,null);
+  await visit("/","/login");
+});

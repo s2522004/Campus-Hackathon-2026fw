@@ -1,10 +1,10 @@
 # Goal Evolution｜アバター担当者への引き継ぎ仕様書
 
-版 v1.0 / 2026-12-17  
+版 v1.1 / 2026-12-18
 対象：3D、アバター、部屋、パートナー、着せ替え、アニメーション、統合UIの担当者  
 参照：[総合仕様](01_PRODUCT_SPEC.md)・[DB設計](02_DATABASE_DESIGN.md)・[計算仕様](03_ALGORITHMS.md)
 
-**状態：** 本書は引き継ぎ契約案。[P0-B の実装状況](#p0-b) を先に確認してください。機能方針は確定、具体パス・API名・3Dモデル・モーション仕様は暫定/未確定。実装開始前に両担当で契約を確定する。
+**最初に [担当者用クイックスタート](AVATAR_QUICKSTART.md) を開いてください。** 現行実装は [成長取得](#growth-api) と [保存後のイベント](#avatar-updates) です。本文のAPI案やファイル配置案には未実装の内容があります。型は [現行コード](../src/types/avatar-contract.ts) を参照してください。
 
 ## 1. 担当範囲
 
@@ -282,7 +282,7 @@ docs/
 
 - 共有の型/DB/API/asset manifestスキーマを無断変更しない。互換性破壊が必要なら両担当でPRレビューする。
 - feature/avatar、feature/task、feature/ai等それぞれの作業ブランチで編集し統合ブランチにPR（運用名は相談）。3DアセットをGitに置く場合はサイズ制限・Git LFS等を検討。
-- 既存のプロジェクトの起動方法は実際のREADME/package.json確認後に共有。一般候補：npm ci（対応lockfileがある場合）、.env.local設定、npm run dev、npm run build。必要な秘密キーは担当者へチャットで明かさない。
+- 起動は `npm ci` 後に `npm run dev:avatar`。秘密キーは不要です。
 
 ## 7. 引継ぎ完了条件
 
@@ -298,7 +298,7 @@ docs/
 
 ## P0-B
 
-2026-12-17 · 契約 v1 レビュー用。既存画面と本番 DB は旧方式のままです。実 API の接続前に両担当で確認します。
+契約 v1 の型とモック。実データの接続手順は下記のP3-Eを参照してください。
 
 | 参照先 | 用途 |
 |---|---|
@@ -327,12 +327,61 @@ const restored = receive(completionFixtures.undo); // STATE_RESTORED
 
 利用者ごとに受信処理を1つ保持します。1つの版には全イベントをまとめます。重複した eventId は同じ応答内で1回、同じ版や古い版は無視します。別アカウントや不正な応答は例外になるので表示を更新せず再同期してください。認可はサーバー側で別途必要です。初回ロード時には現在の版を渡し、過去の演出は再生しません。
 
-**P3 以降の呼び出し案（未実装）**。認証済みの通信処理で `GET /api/growth` の結果を growthSchema で検証して初期表示します。次に `POST /api/occurrences/{id}/complete` へ `{ operationId, actualValue? }`、取消は `POST /api/occurrences/{id}/undo` へ新しい `{ operationId }` を送ります。同じ操作の再送時は ID を維持します。成功時だけ JSON を receive に渡します。画面では growth をそのまま反映し、events の数値は加算しません。
+<a id="growth-api"></a>
+
+### P3-E① 成長状態の取得（実装済み）
+
+同じアプリ内でログイン・初期設定後に呼びます。ユーザーIDや鍵の指定は不要です。
+
+```ts
+import { growthSchema } from "@/types/avatar-contract";
+
+export async function loadAvatarGrowth() {
+  const response = await fetch("/api/growth", { cache: "no-store" });
+  if (!response.ok) throw new Error("Growth HTTP " + response.status);
+  return growthSchema.parse(await response.json());
+}
+```
+
+- 初期表示と保存成功後に取得します。ログイン本人の userId と一致することを確認し、同一ユーザーでは stateVersion（保存の revision）が古い応答を無視します。ログアウト時に表示を破棄します。取得だけでは日付更新や報酬付与、演出再生は行いません。
+- 初回更新前はDB残高、各スコア100、目標別スコアなし、連続0。更新後はDBで集計した保存時点の値を使います。currentStreak は全体の日数、completedTaskCount は達成ログ件数、completedGoalCount は削除済みを除く完了目標数（完了後のアーカイブを含む）です。装備・解放IDは未連携のため空配列です。
+- 401はログイン、403は初期設定を確認します。409 GROWTH_PENDING は移行後の集計待ちです。通常の編集を保存後に再取得し、続く場合はREADMEで適用状況を確認します。503や検証失敗時は簡易表示に切り替えます。ローカルデモは従来のモックを使います。
+
+**完了・取消イベントの呼び出し案（未実装）**。認証済みの通信処理で `GET /api/growth` の結果を growthSchema で検証して初期表示します。次に `POST /api/occurrences/{id}/complete` へ `{ operationId, actualValue? }`、取消は `POST /api/occurrences/{id}/undo` へ新しい `{ operationId }` を送ります。同じ操作の再送時は ID を維持します。成功時だけ JSON を receive に渡します。画面では growth をそのまま反映し、events の数値は加算しません。
 
 タスク担当は共通型、モック、認証・台帳を担当し、描画担当は既存の `src/components/avatar/` を中心に作業します。既存の `src/domain/types.ts` の AvatarConfig は旧画面用です。新しい型の変更は共同レビューとします。未知の ID は契約検証で拒否し、許可済みでも未ロードなら celebrate、idle、静止表示の順で代替します。
 
 ### 確認状況
 
-- `npm test` で8件成功。AV-01/03/04 は契約と純粋関数の範囲のみ。3D 実機、実ユーザー、実 DB の報酬確定と再同期は未確認です。
-- 現状のクラウド保存は account_state の JSON。P0 では SQL・認証設定を変更していません。
+- P3-Eまでの単体テスト37件が成功。利用者から実環境での成長取得・完了・取消の通知を確認したとの報告あり。実際の3D再生と重複防止は描画側との統合後に確認します。
+- 保存は account_state と報酬・コンディション関連テーブルを使用します。今回の引き継ぎ用に追加SQLはありません。
 - レビュー対象は契約名・版・1応答1版の扱い・エラー形式・モーション ID・装備スロット・描画側のモデルと座標です。決定前に既存の画像生成や達成率による進化を置き換えません。
+
+<a id="avatar-updates"></a>
+
+### P3-E② 保存後の演出イベント（実装済み）
+
+ログイン後の AccountGate 内にあるクライアントコンポーネントで購読します。上記の occurrences API は設計案です。現行のタスク記録と目標保存の成功応答を使い、追加の書き込みやポーリングは行いません。
+
+```tsx
+"use client";
+import { useAvatarUpdates } from "@/lib/storage/AvatarUpdates";
+import type { AvatarEvent, AvatarGrowthData } from "@/types/avatar-contract";
+
+export function AvatarBridge({ sync, enqueue }: {
+  sync: (growth: AvatarGrowthData) => void;
+  enqueue: (event: AvatarEvent) => void;
+}) {
+  useAvatarUpdates(({ growth, events }) => {
+    sync(growth);
+    for (const event of events) enqueue(event);
+  });
+  return null;
+}
+```
+
+- 同一画面内で演出キューごとに1か所に配置します。初回・再購読時は最新状態だけを受け取ります。アカウント切替時にはキューを破棄します。別端末の変更はリアルタイム配信されません。専用デモではサンプルボタンから同じフックへ通知します。
+- タスクの完了・取消は occurrence 付きの CompletionResponse です。ID は達成ログのIDで、取消時は元のIDを使います。再達成は新しいIDです。通常保存・初期同期には occurrence がありません。growth をそのまま反映し、報酬を再加算しないでください。
+- TASK_COMPLETED は達成、STATE_RESTORED は取消、LEVEL_UP はレベル上昇時です。GOAL_COMPLETED は進行中・停止中から最終目標を達成したときだけです。レベル上昇では進化させません。
+- STREAK_ACHIEVED は新規の正の連続報酬ごとに通知し、DBの初回100日フラグがあるときだけ streak_100 を指定します。CONDITION_CHANGED は全体・各軸・目標別スコアの差分で通知します。1回の保存で複数のイベントが届く場合があります。
+- src/domain/avatar/updates.ts で保存版と応答を照合します。古い版・同一版は無視し、版が飛んだ場合は状態だけを同期します。eventId はユーザー内で保存版と連番の組です。演出データの検証失敗時は状態のみ反映します。未ロード時は resolveAnimation で代替し、非同期再生エラーは描画側で処理してください。

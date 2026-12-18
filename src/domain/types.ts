@@ -12,7 +12,8 @@ export type GoalCategory =
   | "habit"
   | "other";
 
-export type GoalStatus = "active" | "completed" | "archived";
+export type GoalPriority = "high" | "normal" | "low";
+export type GoalStatus = "paused" | "active" | "completed" | "archived";
 
 export type TaskFrequencyType = "daily" | "weekly" | "once" | "deadline";
 
@@ -55,6 +56,10 @@ export interface Goal {
   description: string;
   deadline: string | null; // YYYY-MM-DD
   status: GoalStatus;
+  priority?: GoalPriority;
+  criterion?: string;
+  archivedFrom?: Exclude<GoalStatus, "archived">;
+  deletedAt?: string;
   aiContext?: {
     answers: Record<string, string>;
   };
@@ -67,13 +72,42 @@ export interface Milestone {
   goalId: string;
   title: string;
   targetDate: string | null;
+  criterion?: string;
   sortOrder: number;
   status: "pending" | "completed";
 }
 
+export interface RepeatSchedule {
+  start: string;
+  end?: string;
+  weekdays?: number[];
+  interval?: number;
+  monthDay?: number;
+  labels?: string[];
+  weeklyCount?: number;
+}
+
+export type NumericTarget = { operator: ">=" | "<=" | "="; value: number; unit: string };
+export type DayException = { day: string; key: string; reason: "rest" | "skip" };
+
+export interface TaskEvaluation {
+  minutes: number;
+  difficulty: number;
+  contribution: number;
+  reason?: string;
+}
+
 export interface Task {
+  conditionTags?: import("./progression/conditions").ConditionAxis[];
+  evaluation?: TaskEvaluation;
+  proposedEvaluation?: TaskEvaluation;
+  target?: NumericTarget;
+  exceptions?: DayException[];
   id: string;
-  goalId: string;
+  kind?: "goal" | "habit";
+  goalId: string | null;
+  schedule?: RepeatSchedule;
+  deletedAt?: string;
   milestoneId: string | null;
   userId: string;
   title: string;
@@ -93,11 +127,23 @@ export interface TaskLog {
   userId: string;
   /** 日次なら YYYY-MM-DD, 週次なら YYYY-Www, 単発なら "once" */
   periodKey: string;
+  slotLabel?: string;
+  actual?: number;
+  target?: NumericTarget;
+  timeZone?: string;
   expEarned: number;
+  evaluation?: TaskEvaluation;
+  ruleVersion?: string;
   completedAt: string;
 }
 
 export interface ExpLog {
+  coinDelta?: number;
+  hundredDays?: boolean;
+  evaluation?: TaskEvaluation;
+  ruleVersion?: string;
+  operationId?: string;
+  periodKey?: string;
   id: string;
   userId: string;
   sourceType: "task_complete" | "bonus" | "adjustment";
@@ -126,14 +172,15 @@ export interface AiMilestoneDraft {
 }
 
 export interface AiTaskDraft {
+  conditionTags?: import("./progression/conditions").ConditionAxis[];
   tempId: string;
   milestoneTempId: string | null;
   title: string;
   description: string;
   frequencyType: TaskFrequencyType;
   dueDate: string | null;
-  difficulty: TaskDifficulty;
-  expReward: number;
+  evaluation: TaskEvaluation;
+  proposedEvaluation?: TaskEvaluation;
 }
 
 export interface AiProposedPlan {
@@ -146,10 +193,25 @@ export interface AiProposedPlan {
 
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
+  conditionState?: import("./progression/conditions").ConditionState;
+  streakState?: import("./progression/streak").StreakState;
+  checkedThrough?: string;
+  missed?: { taskId: string; title: string; day: string; key: string; label: string }[];
   profile: UserProfile;
   goals: Goal[];
   milestones: Milestone[];
   tasks: Task[];
   taskLogs: TaskLog[];
   expLogs: ExpLog[];
+}
+
+export interface TaskRecordCommand {
+  taskId: string;
+  key: string;
+  day: string;
+  timeZone: string;
+  operationId: string;
+  action: "complete" | "undo";
+  logId?: string;
+  actual?: number;
 }

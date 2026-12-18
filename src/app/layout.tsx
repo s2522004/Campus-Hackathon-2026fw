@@ -30,6 +30,7 @@ export default function RootLayout({
           <CelebrationSoundHost />
           <RoomGiftHost />
         </AccountGate>
+        <AccountGate>{children}</AccountGate>
       </body>
     </html>
   );

@@ -15,7 +15,16 @@ import type {
   IdealAvatarSettings,
 } from "@/domain/avatar/types";
 
-const STORAGE_KEY = "goal_evolution_avatar_v1";
+const BASE_KEY = "goal_evolution_avatar_v1";
+let storageKey = BASE_KEY;
+
+// Unscoped legacy pictures have no verifiable owner. Keep them for the local demo only.
+export function setAvatarOwner(id: string) {
+  const next = BASE_KEY + ":" + id;
+  if (next === storageKey) return;
+  storageKey = next;
+  cache = null;
+}
 
 const EMPTY: AvatarStudioData = { version: 1, ideal: null, referencePhoto: null, images: {} };
 
@@ -25,7 +34,7 @@ const listeners = new Set<() => void>();
 function load(): AvatarStudioData {
   if (typeof window === "undefined") return EMPTY;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return EMPTY;
     const parsed = JSON.parse(raw) as AvatarStudioData;
     if (parsed?.version !== 1 || typeof parsed.images !== "object") return EMPTY;
@@ -48,7 +57,7 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   // 別タブでの変更も反映する
   const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) {
+    if (e.key === storageKey) {
       cache = load();
       listener();
     }
@@ -63,7 +72,7 @@ function subscribe(listener: () => void): () => void {
 /** 保存して購読者に通知する。容量オーバー時は例外を投げる */
 function commit(next: AvatarStudioData): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
   } catch {
     throw new Error("端末の保存容量が不足しています。画像を削除してからお試しください。");
   }

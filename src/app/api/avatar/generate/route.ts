@@ -1,3 +1,4 @@
+import { authorizeAI } from "@/lib/supabase/authorize";
 import { NextResponse } from "next/server";
 import type { AvatarImageGenerateResponse } from "@/domain/avatar/types";
 import { findStageById } from "@/domain/avatar/rules";
@@ -14,6 +15,7 @@ export const maxDuration = 60;
  */
 export async function POST(request: Request) {
   try {
+    if (!(await authorizeAI())) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
     const body = await request.json().catch(() => null);
     const parsed = avatarImageGenerateRequestSchema.safeParse(body);
     if (!parsed.success) {

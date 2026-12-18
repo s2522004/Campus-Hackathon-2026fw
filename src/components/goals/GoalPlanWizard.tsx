@@ -1,6 +1,5 @@
 "use client";
 
-import { aiHeaders } from "@/lib/supabase/client";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -17,11 +16,15 @@ import type {
   AiMilestoneDraft,
   AiTaskDraft,
   GoalCategory,
-  TaskDifficulty,
+  GoalPriority,
   TaskFrequencyType,
 } from "@/domain/types";
-import { resolveDefaultExp } from "@/domain/progression/rules";
+import { defaultEvaluation } from "@/domain/progression/evaluation";
+import { defaultTags } from "@/domain/progression/conditions";
+import { ConditionFields } from "@/components/tasks/ConditionFields";
+import { EvaluationFields } from "@/components/tasks/EvaluationFields";
 import { useGoalStore } from "@/lib/storage/GoalContext";
+import { GoalFields } from "./GoalFields";
 import { createId } from "@/lib/storage/localRepository";
 
 const CATEGORIES: { value: GoalCategory; label: string }[] = [
@@ -38,8 +41,10 @@ type WizardStep = 1 | 2 | 3;
 
 export function GoalPlanWizard() {
   const router = useRouter();
-  const { approveAiGoalPlan } = useGoalStore();
+  const { saveGoalPlan } = useGoalStore();
 
+  const [priority, setPriority] = useState<GoalPriority>("normal");
+  const [criterion, setCriterion] = useState("");
   const [step, setStep] = useState<WizardStep>(1);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -63,14 +68,21 @@ export function GoalPlanWizard() {
 
   const handleFetchQuestions = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || isLoading) return;
+    const button = (e.nativeEvent as SubmitEvent).submitter;
+    if (button?.getAttribute("value") !== "ai") {
+      const goal = saveGoalPlan({ title, category, description, deadline: deadline || null,
+        priority, criterion, milestones: [], tasks: [] });
+      router.push(`/goals/${goal.id}`);
+      return;
+    }
 
     setIsLoading(true);
     setErrorMsg(null);
     try {
       const res = await fetch("/api/ai/questions", {
         method: "POST",
-        headers: await aiHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
           category,
@@ -104,7 +116,7 @@ export function GoalPlanWizard() {
     try {
       const res = await fetch("/api/ai/plan", {
         method: "POST",
-        headers: await aiHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
           category,
@@ -118,7 +130,7 @@ export function GoalPlanWizard() {
       setPlanSummary(data.summary ?? "");
       setCoachingNote(data.coachingNote ?? "");
       setMilestones(data.milestones ?? []);
-      setTasks(data.tasks ?? []);
+      setTasks((data.tasks ?? []).map((task: AiTaskDraft) => ({ ...task, proposedEvaluation: task.evaluation })));
       setAiSource(data.source ?? "local-fallback");
       setStep(3);
     } catch (err) {
@@ -138,8 +150,7 @@ export function GoalPlanWizard() {
         description: "",
         frequencyType: "daily",
         dueDate: null,
-        difficulty: "normal",
-        expReward: resolveDefaultExp("normal"),
+        evaluation: defaultEvaluation,
       },
     ]);
   };
@@ -175,7 +186,12 @@ export function GoalPlanWizard() {
       return;
     }
 
-    const createdGoal = approveAiGoalPlan({
+    if (validTasks.some(t => !Number.isSafeInteger(t.evaluation.minutes) || t.evaluation.minutes < 0)) {
+      setErrorMsg("所要時間は0以上の整数で入力してください。");
+      return;
+    }
+    const createdGoal = saveGoalPlan({
+      priority, criterion,
       title: title.trim(),
       category,
       description: description.trim(),
@@ -190,16 +206,15 @@ export function GoalPlanWizard() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      {/* ステップインジケータ */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      {step !== 1 && <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between text-xs font-semibold sm:text-sm">
-          <StepBadge num={1} active={step === 1} done={step > 1} label="目標を入力" />
+          <StepBadge num={1} active={false} done label="目標を入力" />
           <div className="mx-2 h-0.5 flex-1 bg-slate-200" />
           <StepBadge num={2} active={step === 2} done={step > 2} label="AIの質問に回答" />
           <div className="mx-2 h-0.5 flex-1 bg-slate-200" />
           <StepBadge num={3} active={step === 3} done={false} label="編集して承認" />
         </div>
-      </div>
+      </div>}
 
       {errorMsg && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -218,7 +233,7 @@ export function GoalPlanWizard() {
               どんな目標を達成したいですか？
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              最初はざっくりで大丈夫です。AIがあなたに合った質問をして、一緒に計画を組み立てます。
+              自分で登録すると、次の画面で中間目標やタスクを追加できます。
             </p>
           </div>
 
@@ -229,9 +244,10 @@ export function GoalPlanWizard() {
             <input
               type="text"
               required
+              maxLength={150}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="例：TOEIC 700点を取る / 3ヶ月で-3kg / 毎日15分読書する"
+              placeholder="例：TOEIC 700点を取る / 英語で発表する / 毎日15分読書する"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none"
             />
           </div>
@@ -280,11 +296,16 @@ export function GoalPlanWizard() {
             />
           </div>
 
-          <div className="flex justify-end">
+          <GoalFields priority={priority} criterion={criterion} onPriority={setPriority} onCriterion={setCriterion} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button type="submit" value="manual" disabled={isLoading || !title.trim()}
+              className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              自分で目標を登録する
+            </button>
             <button
-              type="submit"
+              type="submit" value="ai"
               disabled={isLoading || !title.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 px-3 py-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
             >
               {isLoading ? (
                 <>
@@ -532,40 +553,10 @@ export function GoalPlanWizard() {
                       </select>
                     </label>
 
-                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <span>難易度:</span>
-                      <select
-                        value={task.difficulty}
-                        onChange={(e) => {
-                          const nextDiff = e.target.value as TaskDifficulty;
-                          handleUpdateDraftTask(task.tempId, {
-                            difficulty: nextDiff,
-                            expReward: resolveDefaultExp(nextDiff),
-                          });
-                        }}
-                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
-                      >
-                        <option value="easy">かんたん</option>
-                        <option value="normal">ふつう</option>
-                        <option value="hard">チャレンジ</option>
-                      </select>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <span>EXP:</span>
-                      <input
-                        type="number"
-                        min={5}
-                        max={500}
-                        value={task.expReward}
-                        onChange={(e) =>
-                          handleUpdateDraftTask(task.tempId, {
-                            expReward: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="w-16 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
-                      />
-                    </label>
+                    <ConditionFields value={task.conditionTags ?? defaultTags(false)}
+                      onChange={conditionTags => handleUpdateDraftTask(task.tempId, { conditionTags })}/>
+                    <EvaluationFields value={task.evaluation} original={task.proposedEvaluation}
+                      onChange={evaluation => handleUpdateDraftTask(task.tempId, { evaluation })}/>
                   </div>
                 </div>
               ))}

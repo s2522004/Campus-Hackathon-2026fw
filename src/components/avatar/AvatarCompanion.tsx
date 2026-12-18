@@ -28,11 +28,11 @@ export function AvatarCompanion({ className = "left-3 top-24" }: { className?: s
       goalCount: evolution.goals.length,
       todayTotal: todays.length,
       todayDone: todays.filter((t) => isTaskCompletedInCurrentPeriod(t, snapshot.taskLogs)).length,
-      streakDays: countStreakDays(snapshot.taskLogs),
+      streakDays: snapshot.streakState ? (snapshot.streakState.records.find(r => r.scope === "user")?.current ?? 0) : countStreakDays(snapshot.taskLogs),
       achievementRate: evolution.achievementRate,
       nextStage: evolution.nextStage,
     };
-  }, [snapshot.tasks, snapshot.taskLogs, evolution]);
+  }, [snapshot.tasks, snapshot.taskLogs, snapshot.streakState, evolution]);
 
   const activeCelebration =
     celebration && celebration.id !== initialCelebrationId && celebration.id !== expiredId ? celebration : null;
