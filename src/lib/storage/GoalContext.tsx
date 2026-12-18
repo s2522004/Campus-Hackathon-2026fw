@@ -120,7 +120,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
   saving?: boolean;
   children: React.ReactNode;
   initial?: AppDataSnapshot;
-  onSave?: (next: AppDataSnapshot) => void;
+  onSave?: (next: AppDataSnapshot, committed: (saved: AppDataSnapshot) => void) => void;
   onRecord?: (command: TaskRecordCommand, committed: (next: AppDataSnapshot) => void) => void;
 }) {
   const [snapshot, setSnapshot] = useState<AppDataSnapshot>(() =>
@@ -138,7 +138,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
 
   const persist = useCallback((next: AppDataSnapshot) => {
     setSnapshot(next);
-    if (onSave) onSave(next);
+    if (onSave) onSave(next, setSnapshot);
     else saveSnapshot(next);
   }, [onSave]);
 
@@ -172,7 +172,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
       ...snapshot,
       profile: { ...snapshot.profile, highestStageId: evolution.currentStage.id },
     });
-    if (recorded) {
+    if (recorded && celebration?.toStageId !== evolution.currentStage.id) {
       setCelebration({
         id: Date.now(),
         type: "evolution",
@@ -183,7 +183,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
         toStageId: evolution.currentStage.id,
       });
     }
-  }, [isHydrated, snapshot, evolution, persist, day, saving]);
+  }, [isHydrated, snapshot, evolution, persist, day, saving, celebration?.toStageId]);
 
   const dismissCelebration = useCallback(() => {
     setCelebration(null);
@@ -365,7 +365,14 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
       const log = nextSnapshot.expLogs.find(l => l.operationId === command.operationId);
       if (!log) return;
       const completedNow = command.action === "complete";
-      const expDelta = log.expDelta;
+      const start = nextSnapshot.expLogs.indexOf(log);
+      const additions = nextSnapshot.expLogs.slice(0, start);
+      const bonuses = additions.every(l => l.sourceType === "bonus") ? additions : [];
+      const expDelta = log.expDelta + bonuses.reduce((total, l) => total + l.expDelta, 0);
+      const coinDelta = (log.coinDelta ?? 0) + bonuses.reduce((total, l) => total + (l.coinDelta ?? 0), 0);
+      const hundred = bonuses.some(l => l.hundredDays);
+      const rewardText = " +" + expDelta + " EXP" + (coinDelta ? " +" + coinDelta + " Coin" : "");
+      const coinText = rewardText + (hundred ? " · 100日連続達成！" : "");
       const nextStage = calculateEvolutionProgress(nextSnapshot).currentStage;
       if (!completedNow) setCelebration(null);
 
@@ -375,7 +382,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
           setCelebration({
             id: Date.now(),
             type: "evolution",
-            message: `進化しました！「${nextStage.name}」になりました！`,
+            message: `進化しました！「${nextStage.name}」になりました！` + coinText,
             expGained: expDelta,
             newLevel: nextProgress.level,
             stageName: nextStage.name,
@@ -386,7 +393,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
           setCelebration({
             id: Date.now(),
             type: "level_up",
-            message: `レベルアップ！ Lv.${nextProgress.level} に到達しました！`,
+            message: `レベルアップ！ Lv.${nextProgress.level} に到達しました！` + coinText,
             expGained: expDelta,
             newLevel: nextProgress.level,
           });
@@ -394,7 +401,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
           setCelebration({
             id: Date.now(),
             type: "task_complete",
-            message: `タスク達成！ +${expDelta} EXP 獲得！`,
+            message: "タスク達成！" + coinText,
             expGained: expDelta,
           });
         }

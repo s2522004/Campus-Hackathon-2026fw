@@ -64,6 +64,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
       const result = await response.json();
       if (result.snapshot?.profile?.id !== id) throw new Error("ACCOUNT_CHANGED");
       revision.current = result.revision;
+      if (Number.isSafeInteger(result.netCoin)) setCoins(result.netCoin);
       retryRecord.current = null;
       committed(result.snapshot);
       setStatus("ready");
@@ -74,7 +75,9 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
     }
   }
 
-  async function save(next: AppDataSnapshot) {
+  const receiveSave = useRef<((saved: AppDataSnapshot) => void) | null>(null);
+  async function save(next: AppDataSnapshot, committed?: (saved: AppDataSnapshot) => void) {
+    if (committed) receiveSave.current = committed;
     pending.current = next;
     if (saving.current) return;
     saving.current = true;
@@ -83,8 +86,20 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
       // A goal update may also record a new avatar stage before the first write returns.
       while (pending.current) {
         const current: AppDataSnapshot = pending.current;
-        revision.current = await saveAccount(current, revision.current);
-        if (pending.current === current) pending.current = null;
+        const result = await saveAccount(current, revision.current);
+        revision.current = result.revision;
+        if (pending.current === current) {
+          pending.current = null;
+          if (result.snapshot.streakState) {
+            setCoins(result.snapshot.streakState.netCoin);
+            receiveSave.current?.(result.snapshot);
+          }
+        } else if (pending.current && result.snapshot.streakState) {
+          // A queued edit must preserve bonus entries computed by the preceding write.
+          const queued: AppDataSnapshot = pending.current;
+          pending.current = { ...queued, expLogs: result.snapshot.expLogs,
+            profile: { ...queued.profile, totalExp: result.snapshot.profile.totalExp } };
+        }
       }
       setStatus("ready");
     } catch (error) {
@@ -97,7 +112,7 @@ function Account({ id, children }: { id: string; children: ReactNode }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-3 bg-indigo-50 px-4 py-2 text-sm text-indigo-950" role="status">
-        {coins !== undefined && <span className="mr-auto font-semibold">{coins} Coin</span>}
+        {coins !== undefined && <span className="mr-auto font-semibold">{Math.max(0, coins)} Coin{coins < 0 && <span className="ml-2 text-amber-800">次回獲得分から {Math.abs(coins)} Coin 相殺予定</span>}</span>}
         {message}
         {!initial && !message && "データを読み込み中…"}
         {status === "saving" && "保存中…"}

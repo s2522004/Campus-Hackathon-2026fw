@@ -24,6 +24,7 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   let expireSoon = false;
   const user = { id: "11111111-1111-1111-1111-111111111111", app_metadata: { provider: "google" },
     user_metadata: {}, email_confirmed_at: "2026-12-17T00:00:00Z" };
+  let ledger = "absent";
   let account = { revision: 1, snapshot: {
     profile: {id:user.id,totalExp:190}, goals:[], milestones:[], taskLogs:[], expLogs:[],
     tasks: [{ id:"walk", userId:user.id, kind:"habit", goalId:null, milestoneId:null, isActive:true,
@@ -52,6 +53,10 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
       logins++;
       if (broken) res.writeHead(400).end(JSON.stringify({ message: "test failure" }));
       else res.end(JSON.stringify(complete));
+    } else if (path === "/rest/v1/rpc/record_task_reward") {
+      if (ledger === "absent") res.writeHead(404).end(JSON.stringify({code:"PGRST202"}));
+      else if (ledger === "conflict") res.writeHead(400).end(JSON.stringify({code:"P0001"}));
+      else res.end(JSON.stringify({...account,netCoin:126}));
     } else if (path === "/rest/v1/account_state") {
       const query = new URL(req.url, "http://localhost").searchParams;
       if (query.get("user_id") !== "eq." + user.id) return res.writeHead(403).end("{}");
@@ -163,6 +168,10 @@ test("Next.js + Supabase SSR: PKCE, Cookie, onboarding, redirects and logout (mo
   assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409]);
   assert.equal(account.snapshot.profile.totalExp,250);
   assert.equal(account.snapshot.taskLogs.length,1);
+  ledger = "conflict";
+  await visit(endpoint,409,{...command,revision:4,operationId:"rejected"});
+  ledger = "ready";
+  assert.equal((await (await visit(endpoint,200,command)).json()).netCoin,126);
   expireSoon = true;
   await login("/");
   await visit("/",200);

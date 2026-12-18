@@ -22,6 +22,13 @@ export async function POST(request: NextRequest) {
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return reply(400);
   const command = parsed.data;
+  const reward = await client.rpc("record_task_reward", { cmd: command });
+  if (!reward.error) return reply(200, reward.data);
+  // Compatibility only while P3-B has not been deployed. Never bypass a rejected operation.
+  if (reward.error.code !== "PGRST202") {
+    const code = reward.error.code;
+    return reply(code === "42501" ? 403 : ["P0001", "P0002", "23505"].includes(code) ? 409 : 503);
+  }
   const table = client.from("account_state");
   const { data, error } = await table.select("snapshot,revision").eq("user_id", user.id).maybeSingle();
   if (error) return reply(503);

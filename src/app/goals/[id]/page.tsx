@@ -1,5 +1,7 @@
 "use client";
 
+import { streakLabel } from "@/domain/progression/streak";
+
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -323,6 +325,7 @@ export default function GoalDetailPage() {
                       >
                         {task.title}
                       </p>
+                      <span className="text-xs text-teal-700">{streakLabel(snapshot.streakState, "task", task.id)}</span>
                       {task.milestoneId && <p className="text-xs text-indigo-700">
                         {milestones.find(m => m.id === task.milestoneId)?.title}
                       </p>}

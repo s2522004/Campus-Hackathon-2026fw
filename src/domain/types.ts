@@ -137,6 +137,8 @@ export interface TaskLog {
 }
 
 export interface ExpLog {
+  coinDelta?: number;
+  hundredDays?: boolean;
   evaluation?: TaskEvaluation;
   ruleVersion?: string;
   operationId?: string;
@@ -189,6 +191,7 @@ export interface AiProposedPlan {
 
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
+  streakState?: import("./progression/streak").StreakState;
   checkedThrough?: string;
   missed?: { taskId: string; title: string; day: string; key: string; label: string }[];
   profile: UserProfile;

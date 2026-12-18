@@ -389,3 +389,22 @@ test("EXP-04 警告の境界と提案の直接EXP無視、取り消し再達成�
   assert.equal(again.taskLogs[0].expEarned,60);
   assert.equal(toggle(again,task.id,new Date(2026,11,19)).expDelta,100);
 });
+
+import { countPeriods } from "../out/tests/domain/progression/streak.js";
+
+test("ST-01〜03 休息と予定外を飛ばし、未達成では最高記録を保持する", () => {
+  const week = ["done","excluded","done","excluded","done"];
+  assert.deepEqual(countPeriods([...week,"pending"]),{current:3,best:3});
+  assert.deepEqual(countPeriods([...week,"missed","done"]),{current:1,best:3});
+  assert.deepEqual(countPeriods(["excluded","pending"]),{current:0,best:0});
+});
+
+import { periodResult } from "../out/tests/domain/progression/streak.js";
+
+test("予定0件で達成扱いにせず、締め切り後だけ未達成とする", () => {
+  assert.equal(periodResult(0,0,true),"excluded");
+  assert.equal(periodResult(2,1,false),"pending");
+  assert.equal(periodResult(2,1,true),"missed");
+  assert.equal(periodResult(2,2,false),"done");
+  assert.throws(() => periodResult(1,2,true));
+});
