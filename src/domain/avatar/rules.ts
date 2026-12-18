@@ -11,6 +11,7 @@ import type {
   AvatarGender,
   AvatarGlasses,
   AvatarHairColor,
+  AvatarHairLength,
   AvatarImageStyle,
   AvatarSkinTone,
 } from "@/domain/avatar/types";
@@ -48,6 +49,7 @@ export function getAvatarTemplateUrl(stageId: string): string {
 export const DEFAULT_AVATAR_APPEARANCE: AvatarAppearance = {
   skinTone: "photo",
   hairColor: "photo",
+  hairLength: "photo",
   glasses: "photo",
   gender: "photo",
 };
@@ -67,6 +69,16 @@ export const AVATAR_HAIR_COLORS: { value: Exclude<AvatarHairColor, "photo">; lab
   { value: "blonde", label: "金", color: "#e3c16f", prompt: "blonde" },
   { value: "red", label: "赤", color: "#a8452f", prompt: "red" },
   { value: "gray", label: "グレー", color: "#a3a3a3", prompt: "gray" },
+];
+
+/** 髪の長さの選択肢（prompt は画像生成AIへの指示） */
+export const AVATAR_HAIR_LENGTHS: { value: AvatarHairLength; label: string; prompt: string | null }[] = [
+  { value: "photo", label: "写真に合わせる", prompt: null },
+  { value: "veryShort", label: "ベリーショート", prompt: "very short cropped hair, well above the ears" },
+  { value: "short", label: "ショート", prompt: "short hair that ends around the ears" },
+  { value: "bob", label: "ボブ", prompt: "a chin-length bob haircut" },
+  { value: "medium", label: "ミディアム", prompt: "medium-length hair that reaches the shoulders" },
+  { value: "long", label: "ロング", prompt: "long hair that falls well below the shoulders" },
 ];
 
 /** 見た目の性別の選択肢（prompt は画像生成AIへの指示） */

@@ -15,7 +15,7 @@ GitHub の issue に貼るための下書き。各 issue の「タイトル」�
   - 無料枠はアプリ全体で共有。1人1日20回までの回数制限がある（issue 3）。
   - Gemini・OpenAI の画像生成は無料枠がなく有料。
 - **理想の姿の設定時に4段階分の画像（胸から上）をまとめて生成・保存**する。タスク完了・レベルアップ・進化のときは API を呼ばず、保存済みの画像を切り替えるだけにする。
-- **全身画像（お部屋用のちびキャラ）は、お部屋を開いたときに今の段階の分だけ1枚作る**。まだ進化していない段階の分は作らない。
+- **全身画像（お部屋用のちびキャラ）は、ホームやお部屋を開いたときに、今の段階の分と次の段階の分を1枚ずつ作る**。次の段階の分を前もって作っておくので、進化した瞬間に全身で表示できる。それより先の段階の分は作らない。失敗したら少し待って自動で作り直す。
 - **絵柄は「ツヤを抑えた3Dアニメ映画風＋似せる指示」**（F1）。チームで何度も比べて決めた。
   - 最初は「本人と分かる」と「毎日見たい」の両方を満たす「3Dアニメ映画風」（D1）にした。
   - その後「AI生成感をなくしたい」「もっと似せたい」という意見で比べ直し、ツヤ・作り込みを抑えて顔のパーツを細かく指定する F1 にした（2026-12-17）。
@@ -37,7 +37,7 @@ GitHub の issue に貼るための下書き。各 issue の「タイトル」�
 | 見た目の調整（肌の色・髪の色・メガネ・性別を「写真に合わせる」か自分で選ぶ） | `src/components/avatar/IdealAvatarForm.tsx` |
 | 2.5D 表示（ホーム・アバター画面）。全身画像があれば全身で、呼吸・仕草・ジャンプ付き | `src/components/avatar/AvatarStage25D.tsx` `src/components/avatar/MainAvatarView.tsx` |
 | 表示するときの画像処理（背景・床・影を消す、真ん中にそろえる、頭身を上げる） | `src/lib/image/removeBackground.ts` `src/lib/image/elongateFigure.ts` |
-| お部屋（3Dの部屋・全身ちびキャラ・レベルで家具が届く・プレゼント箱の演出・散らかり具合） | `src/components/room/` `src/domain/room/roomItems.ts` `src/lib/avatar/useBodyImageGeneration.ts` |
+| お部屋（3Dの部屋・全身ちびキャラ・レベルで家具が届く・プレゼント箱の演出・散らかり具合） | `src/components/room/` `src/domain/room/roomItems.ts` `src/lib/avatar/useBodyImageGeneration.tsx` |
 | アバター連携（担当Aのタスク側から届くイベントで、吹き出し・ジャンプ・効果音・部屋の散らかり具合を変える） | `src/components/avatar/AvatarLinkBridge.tsx` `src/domain/avatar/linkedReaction.ts` |
 | 応援ひとことの吹き出し（アバターの上に置き、頭と重ならない）と「+15 EXP」 | `src/components/avatar/AvatarCompanion.tsx` |
 | タスク完了・レベルアップ・進化の効果音と、オン・オフボタン | `src/lib/sound/sfx.ts` `src/components/avatar/CelebrationSoundHost.tsx` |

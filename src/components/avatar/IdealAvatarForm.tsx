@@ -9,6 +9,7 @@ import {
   AVATAR_GENDER_OPTIONS,
   AVATAR_GLASSES_OPTIONS,
   AVATAR_HAIR_COLORS,
+  AVATAR_HAIR_LENGTHS,
   AVATAR_SKIN_TONES,
   DEFAULT_AVATAR_APPEARANCE,
   DEFAULT_AVATAR_IMAGE_STYLE,
@@ -262,6 +263,26 @@ export function IdealAvatarForm({ avatarConfig, onCompleted }: IdealAvatarFormPr
           options={AVATAR_HAIR_COLORS}
           onChange={(hairColor) => setAppearance((a) => ({ ...a, hairColor }))}
         />
+        <div className="flex items-start gap-2">
+          <span className="w-16 shrink-0 pt-1 text-sm font-semibold text-slate-700">髪の長さ</span>
+          <div className="flex flex-1 flex-wrap gap-2">
+          {AVATAR_HAIR_LENGTHS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => setAppearance((a) => ({ ...a, hairLength: o.value }))}
+              aria-pressed={(appearance.hairLength ?? "photo") === o.value}
+              className={`rounded-full border px-3 py-1 text-sm ${
+                (appearance.hairLength ?? "photo") === o.value
+                  ? "border-indigo-600 bg-indigo-50 font-semibold text-indigo-700"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="w-16 text-sm font-semibold text-slate-700">メガネ</span>
           {AVATAR_GLASSES_OPTIONS.map((o) => (

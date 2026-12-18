@@ -15,6 +15,8 @@ export type AvatarImageProviderName = "cloudflare" | "gemini" | "openai" | "loca
 export type AvatarSkinTone = "photo" | "fair" | "light" | "medium" | "tan" | "deep";
 /** 髪の色。photo = 写真に合わせる */
 export type AvatarHairColor = "photo" | "black" | "darkBrown" | "brown" | "blonde" | "red" | "gray";
+/** 髪の長さ。photo = 写真に合わせる */
+export type AvatarHairLength = "photo" | "veryShort" | "short" | "bob" | "medium" | "long";
 /** メガネ。photo = 写真に合わせる */
 export type AvatarGlasses = "photo" | "on" | "off";
 /** 見た目の性別。かわいい絵柄は男性でも女性っぽく描かれやすいので、はっきり指定できるようにする */
@@ -27,6 +29,8 @@ export type AvatarGender = "photo" | "male" | "female";
 export interface AvatarAppearance {
   skinTone: AvatarSkinTone;
   hairColor: AvatarHairColor;
+  /** 髪の長さ（未設定 = 写真に合わせる。この項目を足す前に保存した設定のため） */
+  hairLength?: AvatarHairLength;
   glasses: AvatarGlasses;
   /** 見た目の性別（未設定 = 写真に合わせる。この項目を足す前に保存した設定のため） */
   gender?: AvatarGender;

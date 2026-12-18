@@ -41,8 +41,19 @@ export async function requestStageImage(body: AvatarImageGenerateRequest): Promi
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? `画像生成に失敗しました (${res.status})`);
+  if (!res.ok) throw new AvatarRequestError(json.error ?? `画像生成に失敗しました (${res.status})`, res.status);
   return json as AvatarImageGenerateResponse;
+}
+
+/** 画像生成 API の失敗（status で「回数制限（429）」などを見分ける） */
+export class AvatarRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "AvatarRequestError";
+  }
 }
 
 /** 参照画像の上限サイズ。Cloudflare の FLUX.2 は「512x512 未満」が条件なので少し小さくする */
