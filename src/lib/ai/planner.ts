@@ -1,3 +1,4 @@
+import { localReview, reviewOutput, type ReviewInput } from "../../domain/tasks/review";
 import { geminiPlan } from "./geminiPlan";
 import { unsafeGoalText } from "./goalSafety";
 import { localActivity } from "./taskSuggestions";
@@ -130,7 +131,7 @@ export function configuredGoalProvider(): "gemini" | "openai" | null {
   return provider;
 }
 
-async function callConfiguredLlm(input: GoalInput, instructions: string, values: object, plan = false) {
+async function callConfiguredLlm(input: Pick<GoalInput, "externalProvider">, instructions: string, values: object, plan = false) {
   const provider = configuredGoalProvider();
   if (!input.externalProvider) return null;
   if (!provider || input.externalProvider !== provider) throw new GenerationFailure("外部AIの設定が変わったため送信を中止しました。");
@@ -452,4 +453,27 @@ function buildLocalPlan(
     ],
     source: "local-fallback",
   };
+}
+
+export async function generateReview(input: ReviewInput) {
+  const local = { source: "local-fallback", suggestion: localReview(input) };
+  if (!input.externalProvider || !input.missed) return local;
+  const { externalProvider, ...numbers } = input;
+  try {
+    const result = await callConfiguredLlm({ externalProvider }, `
+昨日まで7日間の完了数done、未達成数missed、1回の所要分minutes、難易度difficulty、
+今日から7日間の残り予定分goalMinutesと他の目標の予定分otherMinutesを参照してください。
+負担を軽くするため所要分と難易度の一方または両方を下げてください。増やさないでください。
+所要分は正の整数（元が0なら0）、難易度は整数1〜5です。予定の頻度は維持します。
+日本語で集計に基づく短い理由と小さく試せる工夫を200字以内にまとめてください。
+タスク内容は推測せず、JSON {"minutes":5,"difficulty":1,"reason":"理由"} の形式だけを返します。`, numbers);
+    if (!result) return local;
+    const parsed = reviewOutput(input).safeParse(parseJsonFromLlmText(result.text));
+    if (!parsed.success || unsafeGoalText(parsed.data.reason)) {
+      throw new GenerationFailure("提案の形式または安全確認に問題がありました。");
+    }
+    return { source: result.provider, suggestion: parsed.data };
+  } catch (error) {
+    return { ...local, fallbackReason: fallbackReason(error) };
+  }
 }

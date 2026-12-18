@@ -1,0 +1,97 @@
+import { z } from "zod";
+import type { AppDataSnapshot, Task } from "../types";
+import { evaluatedFields } from "../progression/evaluation";
+import { available } from "./records";
+import { formatLocalDate, scheduledSlots } from "./schedule";
+
+const count = z.number().int().safe().nonnegative();
+const rating = count.min(1).max(5);
+export const reviewInput = z.object({
+  done: count, missed: count, minutes: count, difficulty: rating,
+  goalMinutes: count, otherMinutes: count,
+  externalProvider: z.enum(["gemini", "openai"]).optional(),
+}).strict();
+export type ReviewInput = z.infer<typeof reviewInput>;
+
+export function reviewOutput(input: ReviewInput) {
+  return z.object({
+    minutes: count.min(Math.min(1, input.minutes)).max(input.minutes),
+    difficulty: rating.max(input.difficulty),
+    reason: z.string().trim().min(1).max(200),
+  }).strict();
+}
+
+export function localReview(input: ReviewInput) {
+  const { minutes, difficulty, missed, done } = input;
+  if (!missed) return { minutes, difficulty, reason: done
+    ? "記録された予定はすべて達成できています。今のペースを維持しましょう。"
+    : "まだ判断できる記録がありません。今の設定を維持します。" };
+  const shorter = [5, 15, 30, 60, 90, 120].filter(n => n < minutes).pop() ?? minutes;
+  const next = Math.max(1, difficulty - 1);
+  return { minutes: shorter, difficulty: next, reason: shorter === minutes && difficulty === next
+    ? "短く設定されているため、今の設定を維持します。"
+    : `未達成が${missed}件ありました。次回は作業を小さな単位に分け、最初の一歩から試してみましょう。` };
+}
+
+export function reviewable(task: Task) {
+  return !!task.evaluation && (task.frequencyType === "daily" || task.frequencyType === "weekly");
+}
+
+function offset(now: Date, days: number) {
+  const date = new Date(now);
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+export function reviewStats(state: AppDataSnapshot, task: Task, now = new Date()) {
+  const start = formatLocalDate(offset(now, -7));
+  const end = formatLocalDate(offset(now, -1));
+  const done = new Set<string>();
+  const completed = new Set<string>();
+  for (const log of state.taskLogs) {
+    if (log.userId !== state.profile.id) continue;
+    completed.add(JSON.stringify([log.taskId, log.periodKey]));
+    if (log.taskId !== task.id) continue;
+    const day = formatLocalDate(new Date(log.completedAt));
+    if (day >= start && day <= end) done.add(log.periodKey);
+  }
+  const missed = new Set((state.missed ?? []).filter(m =>
+    m.taskId === task.id && m.day >= start && m.day <= end && !done.has(m.key) &&
+    !task.exceptions?.some(e => e.day === m.day && e.key === m.key)).map(m => m.key));
+
+  // Count each remaining slot once, including weekly slots that span several days.
+  let goalMinutes = 0, otherMinutes = 0, slots = 0, unknown = 0;
+  for (const t of state.tasks) {
+    if (!available(state, t) || !t.goalId || !["daily", "weekly"].includes(t.frequencyType)) continue;
+    const keys = new Set<string>();
+    for (let i = 0; i < 7; i++) {
+      for (const slot of scheduledSlots(t, offset(now, i))) {
+        if (!completed.has(JSON.stringify([t.id, slot.key]))) keys.add(slot.key);
+      }
+    }
+    if (!t.evaluation) { unknown += keys.size; continue; }
+    if (t.id === task.id) slots = keys.size;
+    if (t.goalId === task.goalId) goalMinutes += keys.size * t.evaluation.minutes;
+    else otherMinutes += keys.size * t.evaluation.minutes;
+  }
+  return { start, end, slots, unknown, input: {
+    done: done.size, missed: missed.size, goalMinutes, otherMinutes,
+    minutes: task.evaluation!.minutes, difficulty: task.evaluation!.difficulty,
+  }};
+}
+
+export type Suggestion = ReturnType<typeof localReview>;
+export function applyReview(state: AppDataSnapshot, original: AppDataSnapshot, taskId: string,
+  day: string, suggestion: Suggestion, now = new Date()) {
+  if (state !== original || day !== formatLocalDate(now)) return state;
+  const task = state.tasks.find(t => t.id === taskId);
+  if (!task?.goalId || !task.evaluation || !available(state, task) || !reviewable(task)) return state;
+  const { input } = reviewStats(state, task, now);
+  const parsed = reviewOutput(input).safeParse(suggestion);
+  if (!parsed.success || !input.missed ||
+      (input.minutes === suggestion.minutes && input.difficulty === suggestion.difficulty)) return state;
+  const evaluation = { ...task.evaluation, ...parsed.data };
+  return { ...state, tasks: state.tasks.map(t => t === task
+    ? { ...t, ...evaluatedFields(evaluation), updatedAt: now.toISOString() } : t) };
+}

@@ -191,3 +191,77 @@ test("明示した接続先だけを使い、429・タイムアウト・不正�
     }
   }
 });
+
+import { applyReview, localReview, reviewStats, reviewInput } from "../out/tests/domain/tasks/review.js";
+import { generateReview } from "../out/tests/lib/ai/planner.js";
+import { evaluatedFields } from "../out/tests/domain/progression/evaluation.js";
+
+const today = new Date("2026-12-14T12:00:00"); // Monday
+function reviewFixture() {
+  const base = createInitialSnapshot();
+  const userId = base.profile.id;
+  const task = { id: "t", title: "非公開", userId, goalId: "g", isActive: true, frequencyType: "daily",
+    ...evaluatedFields({ minutes: 30, difficulty: 3, contribution: 4 }),
+    exceptions: [{ day: "2026-12-13", key: "2026-12-13", reason: "rest" },
+      { day: "2026-12-12", key: "2026-12-12", reason: "skip" }] };
+  return { ...base, goals: [{ id:"g", status:"active" },{ id:"h", status:"active" },{ id:"p",status:"paused" }],
+    tasks: [task, { ...task, id:"w", goalId:"h",frequencyType:"weekly" },
+      { ...task, id:"inactive", goalId:"p" }, { ...task, id:"habit", kind:"habit", goalId:null }],
+    taskLogs: ["06","07","08","14"].map(d => ({ taskId:"t", userId, periodKey:"2026-12-"+d,
+      completedAt:"2026-12-"+d+"T10:00:00", expEarned:60 })),
+    missed: ["06","09","09","12","13","14"].map(d => ({ taskId:"t",key:"2026-12-"+d,day:"2026-12-"+d })),
+  };
+}
+
+test("昨日まで7日間の実績と残り7日の負担。休息・スキップ・停止・週枠の重複を除外", () => {
+  const state = reviewFixture();
+  const stats = reviewStats(state, state.tasks[0], today);
+  assert.deepEqual(stats.input, { done:2, missed:1, minutes:30, difficulty:3, goalMinutes:180, otherMinutes:30 });
+  assert.equal(stats.slots,6);
+  const empty = { ...stats.input, missed:0, done:0 };
+  assert.equal(localReview(empty).minutes,30);
+  assert.equal(localReview({ ...empty, done:5 }).difficulty,3);
+});
+
+test("承認で選択した評価だけを更新。古い版・翌日・報酬指定・引き上げは拒否", () => {
+  const state = reviewFixture();
+  const suggestion = localReview(reviewStats(state,state.tasks[0],today).input);
+  const apply = (original, patch = {}, day = "2026-12-14") =>
+    applyReview(state,original,"t",day,{ ...suggestion, ...patch },today);
+  assert.equal(apply({ ...state }),state);
+  assert.equal(apply(state,{}, "2026-12-13"),state);
+  assert.equal(apply(state,{ expReward:999 }),state);
+  assert.equal(apply(state,{ difficulty:4 }),state);
+  const next = apply(state);
+  for (const field of ["goals","profile","taskLogs","expLogs","missed"]) assert.equal(next[field], state[field]);
+  assert.equal(next.tasks[1],state.tasks[1]);
+  assert.equal(state.tasks[0].evaluation.minutes,30);
+  assert.equal(next.tasks[0].evaluation.minutes,15);
+  assert.equal(next.tasks[0].evaluation.difficulty,2);
+  assert.equal(next.tasks[0].evaluation.contribution,4);
+  assert.equal(next.tasks[0].frequencyType,"daily");
+  assert.ok(next.tasks[0].expReward < state.tasks[0].expReward);
+});
+
+test("見直しで外部に送るのは選択時の集計値のみ。範囲外の提案はローカルに戻す", async () => {
+  process.env.GOAL_AI_PROVIDER = "gemini";
+  process.env.GEMINI_MODEL = "test-model";
+  const state = reviewFixture();
+  const { input } = reviewStats(state,state.tasks[0],today);
+  assert.throws(() => reviewInput.parse({ ...input, title:"非公開" }));
+  const before = calls.length;
+  await generateReview(input);
+  await generateReview({ ...input, missed:0, externalProvider:"gemini" });
+  assert.equal(calls.length,before);
+  const approved = { ...input, externalProvider:"gemini" };
+  const respond = minutes => Response.json({ candidates:[{ content:{ parts:[{
+    text:JSON.stringify({minutes,difficulty:2,reason:"少し短くしてみましょう。"}),
+  }] } }] });
+  reply = () => respond(10);
+  assert.equal((await generateReview(approved)).source,"gemini");
+  const prompt = JSON.parse(calls.at(-1).init.body).contents[0].parts[0].text;
+  assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)),input);
+  assert.doesNotMatch(prompt,/非公開/);
+  reply = () => respond(99);
+  assert.equal((await generateReview(approved)).source,"local-fallback");
+});

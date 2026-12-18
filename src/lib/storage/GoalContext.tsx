@@ -1,5 +1,6 @@
 "use client";
 
+import { applyReview, type Suggestion } from "@/domain/tasks/review";
 import { approvePlan, type GoalPlan } from "./approvePlan";
 import { evaluatedFields, defaultEvaluation } from "@/domain/progression/evaluation";
 import { CompletionDialog } from "@/components/tasks/CompletionDialog";
@@ -75,6 +76,8 @@ interface GoalContextValue {
     displayName?: string;
     avatarConfig?: AvatarConfig;
   }) => void;
+  approveReview: (original: AppDataSnapshot, taskId: string, day: string, suggestion: Suggestion,
+    report: (message: string) => void) => void;
   saveGoalPlan: (params: GoalPlan, committed: (goal: Goal) => void, failed: () => void) => void;
   editMilestone: (goalId: string, change: MilestoneChange) => void;
   updateGoal: (
@@ -223,6 +226,18 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     },
     [onSave, snapshot]
   );
+
+  const approveReview: GoalContextValue["approveReview"] = (original, taskId, day, suggestion, report) => {
+    const next = applyReview(snapshot, original, taskId, day, suggestion);
+    if (next === snapshot || saving) return report("記録や日付を確認して、もう一度見直してください。");
+    const committed = (saved: AppDataSnapshot) => {
+      setSnapshot(saved);
+      report("新しい評価を保存しました。");
+    };
+    if (onSave) onSave(next, committed);
+    else if (saveSnapshot(next)) committed(next);
+    else report("端末に保存できませんでした。空き容量を確認してください。");
+  };
 
   const updateGoal = useCallback(
     (
@@ -456,6 +471,7 @@ export function GoalProvider({ children, initial, onSave, onRecord, saving = fal
     celebration,
     dismissCelebration,
     updateAvatarAndProfile,
+    approveReview,
     saveGoalPlan,
     editMilestone,
     updateGoal,
