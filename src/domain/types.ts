@@ -203,6 +203,7 @@ export interface AiProposedPlan {
 /** アプリ全体で扱うストア状態スナップショット */
 export interface AppDataSnapshot {
   ink?: string;
+  darkMode?: boolean;
   partner?: import("./avatar/partner").Partner;
   shopState?: { owned: string[]; equipped: string | null; slots?: Partial<Record<import("./shop").ShopSlot, string>> };
   weeklyReports?: Record<string, import("./progression/weeklyReport").WeeklyReport>;

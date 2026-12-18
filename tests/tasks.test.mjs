@@ -583,13 +583,14 @@ test("次の目標は別IDで達成済みの本人の目標にだけリンクす
 
 import { defaultInk, inks, readableInk, validInk, stampDays } from "../out/tests/domain/journal.js";
 
-test("手帳の配色は6桁の色だけを使い、淡色では白文字の読みやすさを確保", () => {
+test("手帳の配色は指定6色だけを使い、白文字の読みやすさを確保", () => {
   assert.equal(inks.length,6);
-  for (const value of ["red","#abc","#00000000","url(x)",null]) {
+  for (const value of ["red","#abc","#00000000","#abcdef","#ffffff","url(x)",null]) {
     assert.equal(validInk(value),false);
     assert.equal(readableInk(value),defaultInk);
   }
-  for (const color of [...inks.map(i=>i[1]),"#ffffff","#ffff00","#00ffff","#00ff33","#000000"]) {
+  for (const [,color] of inks) {
+    assert.ok(validInk(color));
     const rgb = readableInk(color).slice(1).match(/../g).map(hex=>parseInt(hex,16)/255);
     const lum = rgb.reduce((sum,n,i)=>sum+[0.2126,0.7152,0.0722][i]*(n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4),0);
     assert.ok(1.05/(lum+0.05)>=4.5);

@@ -7,7 +7,7 @@ export const inks = [
   ["木苺", "#9e405c"], ["煉瓦", "#a0442b"], ["琥珀", "#896018"],
 ] as const;
 export const defaultInk = inks[0][1];
-export const validInk = (value: unknown): value is string => typeof value === "string" && /^#[a-f0-9]{6}$/i.test(value);
+export const validInk = (value: unknown): value is string => inks.some(([, hex]) => hex === value);
 
 // Preserve the chosen pigment for decoration. Darken only where white text needs contrast.
 export function readableInk(value: string) {
