@@ -16,6 +16,7 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { EvolutionStageDefinition } from "@/domain/progression/rules";
+import { removeBackground } from "@/lib/image/removeBackground";
 
 interface AvatarStage25DProps {
   /** 表示する画像（data URL） */
@@ -415,82 +416,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = reject;
     img.src = src;
   });
-}
-
-/**
- * 画像のふちとつながっている背景色の部分を透明にする（塗りつぶし）。
- * 人物とつながっていない背景だけを消すので、背景と似た色の肌や服が欠けにくい。
- */
-function removeBackground(img: HTMLImageElement): HTMLCanvasElement {
-  const size = 512;
-  const [canvas, ctx] = createCanvas(size);
-  ctx.drawImage(img, 0, 0, size, size);
-  const imageData = ctx.getImageData(0, 0, size, size);
-  const px = imageData.data;
-
-  // 背景色＝上のふちと、左右のふちの上半分の平均
-  // （上半身の構図では体が下のふちにかかるので、下側は使わない）
-  let r = 0, g = 0, b = 0, n = 0;
-  const addSample = (x: number, y: number) => {
-    const o = (y * size + x) * 4;
-    r += px[o]; g += px[o + 1]; b += px[o + 2]; n++;
-  };
-  for (let i = 0; i < size; i++) addSample(i, 0);
-  for (let i = 0; i < size / 2; i++) {
-    addSample(0, i);
-    addSample(size - 1, i);
-  }
-  r /= n; g /= n; b /= n;
-  const tolerance = 42;
-  const isBackground = (o: number) =>
-    Math.abs(px[o] - r) + Math.abs(px[o + 1] - g) + Math.abs(px[o + 2] - b) < tolerance * 1.8;
-
-  // ふちから幅優先で塗りつぶし
-  const mask = new Uint8Array(size * size); // 1 = 背景
-  const queue = new Int32Array(size * size);
-  let head = 0, tail = 0;
-  const push = (x: number, y: number) => {
-    const idx = y * size + x;
-    if (mask[idx] || !isBackground(idx * 4)) return;
-    mask[idx] = 1;
-    queue[tail++] = idx;
-  };
-  // 塗りつぶしの出発点も、背景色を測った所（上のふち・左右のふちの上半分）だけにする。
-  // 下のふちは服なので、出発点にすると白いシャツや明るい服が背景と間違われて透けてしまう。
-  // 体の横の背景（左右の下のほう）は、上からつながっているのでそのまま消える。
-  for (let i = 0; i < size; i++) push(i, 0);
-  for (let i = 0; i < size / 2; i++) {
-    push(0, i);
-    push(size - 1, i);
-  }
-  while (head < tail) {
-    const idx = queue[head++];
-    const x = idx % size, y = (idx - x) / size;
-    if (x > 0) push(x - 1, y);
-    if (x < size - 1) push(x + 1, y);
-    if (y > 0) push(x, y - 1);
-    if (y < size - 1) push(x, y + 1);
-  }
-
-  // 背景の割合が少なすぎる（＝背景が無地でない）ときは元の画像のまま
-  if (tail < size * size * 0.15) return canvas;
-
-  // 境目がギザギザにならないよう、周囲 3x3 の平均で透明度を決める
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let bg = 0, count = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-          bg += mask[ny * size + nx]; count++;
-        }
-      }
-      px[(y * size + x) * 4 + 3] = Math.round(255 * (1 - bg / count));
-    }
-  }
-  ctx.putImageData(imageData, 0, 0);
-  return canvas;
 }
 
 function resetParticle(positions: Float32Array, speeds: Float32Array, i: number, randomHeight: boolean) {

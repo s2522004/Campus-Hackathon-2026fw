@@ -4,6 +4,7 @@ import { AccountGate } from "@/lib/storage/AccountGate";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { EvolutionCelebrationHost } from "@/components/avatar/EvolutionCelebrationHost";
 import { CelebrationSoundHost } from "@/components/avatar/CelebrationSoundHost";
+import { RoomGiftHost } from "@/components/room/RoomGiftHost";
 
 export const metadata: Metadata = {
   title: "Goal Evolution | AI目標達成＆アバター成長アプリ",
@@ -27,6 +28,7 @@ export default function RootLayout({
           {/* 進化演出と効果音は GoalProvider（AccountGate の中）が必要 */}
           <EvolutionCelebrationHost />
           <CelebrationSoundHost />
+          <RoomGiftHost />
         </AccountGate>
       </body>
     </html>
